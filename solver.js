@@ -50,6 +50,7 @@ const Solver = (() => {
     let credito = 0;
     let k = 0;
     const zonas = [], portais = [];
+    const pForma = { x: 0, y: 0 };
     const pare = new Uint8Array(N), mova = new Uint8Array(N);   // zonas PARE (não pode se mexer) e MOVA (não pode ficar)
     const self = {
       resultado: null,
@@ -75,7 +76,29 @@ const Solver = (() => {
               if (R[id]) { R[id] = 0; R[Math.max(j0, Math.min(j1, j)) * nx + Math.max(i0, Math.min(i1, i))] = 1; }
             }
           }
-          // caixa girada: no teclado a alma anda um pouco menos ao longo dos eixos da caixa
+          // caixa redonda ou triangular: fora da forma é proibido; quem estava fora é empurrado pra dentro
+        if (est.forma && est.forma !== 'retangulo') {
+          const lxF = Math.max(2, comp.hw * est.largura - margem), lyF = Math.max(2, comp.hh * est.altura - margem);
+          for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+            const id = j * nx + i;
+            pForma.x = cx(i); pForma.y = cy(j);
+            if (!Patterns.prenderNaForma(est.forma, lxF, lyF, pForma)) continue;
+            perigo[id] = 1;
+            if (R[id]) {
+              R[id] = 0;
+              // a célula de dentro mais perto do ponto empurrado (arredonda pra dentro)
+              const ii = Math.round(pForma.x / g + ex), jj = Math.round(pForma.y / g + ey);
+              let achou = false;
+              for (let r2 = 0; r2 <= 2 && !achou; r2++) for (let dj = -r2; dj <= r2 && !achou; dj++) for (let di = -r2; di <= r2 && !achou; di++) {
+                const a2 = ii + di, b2 = jj + dj;
+                if (a2 < 0 || a2 >= nx || b2 < 0 || b2 >= ny) continue;
+                pForma.x = cx(a2); pForma.y = cy(b2);
+                if (!Patterns.prenderNaForma(est.forma, lxF, lyF, pForma)) { R[b2 * nx + a2] = 1; achou = true; }
+              }
+            }
+          }
+        }
+        // caixa girada: no teclado a alma anda um pouco menos ao longo dos eixos da caixa
           // (as 8 direções da tela não batem com eles). Anda 1 célula só quando juntou crédito.
           const graus = Math.abs(est.angulo) % 45, d = Math.min(graus, 45 - graus) * Math.PI / 180;
           credito += Math.cos(Math.PI / 8) / Math.cos(Math.PI / 8 - d);
@@ -138,6 +161,32 @@ const Solver = (() => {
                   const id = j * nx + i;
                   if (!perigo[id] && at.distancia(o, tt, cx(i), cy(j)) < rH) perigo[id] = 1;
                 }
+              }
+            } else if (s.k === T.LABIRINTO) {
+              // labirinto: desliza rápido na batida; varre o movimento do passo inteiro em pedacinhos
+              if (tt < s.t0 || tt - dt >= s.tF) continue;
+              // (cada parede vira o retângulo que ela varre de tt - dt até tt, engordado pela hitbox: conservador)
+              const offA = Patterns.offLabirinto(s, Math.max(s.t0, tt - dt)), offB = Patterns.offLabirinto(s, Math.min(tt, s.tF - 1e-6));
+              const lim = rH - s.hrFolga, L = s.larg / 2, ext = Math.max(comp.hw, comp.hh) + L + lim + g;
+              const marcar = (u0, u1, v0, v1) => {
+                const x0 = s.horiz ? v0 : u0, x1 = s.horiz ? v1 : u1, y0 = s.horiz ? u0 : v0, y1 = s.horiz ? u1 : v1;
+                const i0 = Math.max(0, Math.ceil(x0 / g + ex)), i1 = Math.min(nx - 1, Math.floor(x1 / g + ex));
+                const j0 = Math.max(0, Math.ceil(y0 / g + ey)), j1 = Math.min(ny - 1, Math.floor(y1 / g + ey));
+                for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) perigo[j * nx + i] = 1;
+              };
+              for (let jl = 0; jl < s.n; jl++) {
+                const vA = Patterns.linhaLabirinto(s, offA, jl), vB = Patterns.linhaLabirinto(s, offB, jl);
+                const v0 = Math.min(vA, vB) - L - lim, v1 = Math.max(vA, vB) + L + lim;
+                if (v1 >= -ext && v0 <= ext) {
+                  const b = s.buraco[jl], g0 = -s.extU + b * s.cel + L, g1 = g0 + s.cel - 2 * L;
+                  if (b > 0) marcar(-ext, g0 + lim, v0, v1);
+                  if (b < s.nc - 1) marcar(g1 - lim, ext, v0, v1);
+                }
+                if (jl > s.n - 2 || !s.paredes[jl].length) continue;
+                const mA = Patterns.linhaLabirinto(s, offA, jl + 0.5), mB = Patterns.linhaLabirinto(s, offB, jl + 0.5);
+                const w0 = Math.min(mA, mB) - s.cel / 2 - L - lim, w1 = Math.max(mA, mB) + s.cel / 2 + L + lim;
+                if (w1 < -ext || w0 > ext) continue;
+                for (const e of s.paredes[jl]) { const ue = -s.extU + e * s.cel; marcar(ue - L - lim, ue + L + lim, w0, w1); }
               }
             } else if (s.k === T.BLOCO) {
               if (tt < s.tQ || tt - dt >= s.tF) continue;

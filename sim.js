@@ -137,6 +137,10 @@ const Sim = (() => {
         default: this.moverLivre(dt, e, dx, dy, alvo, this.modo === 'mini' ? CONFIG.modos.mini.vel : 1);
       }
       if (!finito(a.x) || !finito(a.y)) { a.x = 0; a.y = 0; a.vx = 0; a.vy = 0; }   // nunca NaN (B15)
+      // caixa redonda ou triangular: a parede empurra a alma pra dentro da forma
+      if (this.est.forma && this.est.forma !== 'retangulo' && Patterns.prenderNaForma(this.est.forma, this.lim.x, this.lim.y, a)) {
+        if (this.modo === 'gelo') { a.vx *= -CONFIG.modos.gelo.quique; a.vy *= -CONFIG.modos.gelo.quique; }
+      }
     }
 
     // Livre (e mini): teclado + o ponto que o dedo segura.

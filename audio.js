@@ -766,6 +766,11 @@ const Sound = (() => {
         case 'laser': bip(t, 0.5, 1700, 260, 0.12, 0.06); chiado(t, 0.08, 0.1, 'highpass', 3000, 1500); break;
         case 'parede': bip(t, 0, 130, 45, 0.16, 0.4, 'triangle'); chiado(t, 0.14, 0.25, 'lowpass', 900, 200); break;
         case 'explosao': chiado(t, 0.3, 0.3, 'lowpass', 5000, 300); bip(t, 0.5, 240, 60, 0.18, 0.12); break;
+        case 'chefe':                                          // chefe derrotado: explosão longa + acorde subindo
+          chiado(t, 0.9, 0.4, 'lowpass', 6000, 120);
+          bip(t, 0.5, 320, 40, 0.6, 0.16);
+          [60, 64, 67, 72].forEach((m, i) => bip(t + 0.25 + i * 0.07, 0.25, N(m + 12), N(m + 12), i === 3 ? 0.5 : 0.08, 0.12));
+          break;
         case 'clique': bip(t, 0.5, 1000, 1000, 0.03, 0.3); break;
         case 'clique1': bip(t, 0.5, 1500, 1500, 0.035, 0.36); break;
         case 'contagem': bip(t, 0.25, 660, 660, 0.08, 0.18); break;

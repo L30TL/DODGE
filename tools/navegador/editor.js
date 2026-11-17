@@ -71,7 +71,9 @@ const PASTA = process.argv[2] || os.tmpdir();
   await page.keyboard.press('Escape'); await page.waitForTimeout(80);
   await page.evaluate(() => 0);
   await clicar(4 + 20 * 8, 188);                                  // régua: cursor na batida 20
-  await clicar(318, 50 + 40);                                     // paleta: GIRAR (3ª linha, 2ª coluna)
+  // paleta: GIRAR (acha o botão pela ordem dos tipos: 4 colunas de 62 px, linhas de 20 px)
+  const iGirar = await page.evaluate(() => Editor.TIPOS.indexOf('girar'));
+  await clicar(256 + (iGirar % 4) * 62, 50 + Math.floor(iGirar / 4) * 20);
   const g = await page.evaluate(() => Criadas.lista()[0].eventos[2]);
   conferir(g && g.tipo === 'girar' && g.batida === 20, `girar na batida 20 (${JSON.stringify(g)})`);
   await clicar(4 + 22.5 * 8, 188, 200);                           // no meio do giro

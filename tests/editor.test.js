@@ -92,6 +92,35 @@ test('ímã: grade, notas da música (com distância máxima) e livre', () => {
   assert.deepStrictEqual(json(d), json({ bpm: 112, duracaoBatidas: 113 }));   // igual à fase oficial
 });
 
+test('mapa musical: espalhar nas notas (bumbo, caixa, melodia com a altura virando posição, e na grade)', () => {
+  const mapa = Ed.mapaMusical(Sound.info('correnteza'));
+  const b0 = mapa.bumbo[30];
+  const ev = { batida: b0, tipo: 'chuva', pos: [0], de: 'cima', aviso: 2 };
+  const bumbos = Ed.espalhar(ev, mapa, 'bumbo', 8);
+  const esperado = mapa.bumbo.filter(b => b > b0 + 1e-6 && b < b0 + 8 - 1e-6);
+  assert.strictEqual(bumbos.length, esperado.length);
+  assert.ok(bumbos.length > 0);
+  bumbos.forEach((n, i) => { assert.strictEqual(n.batida, Math.round(esperado[i] * 1000) / 1000); assert.strictEqual(n.tipo, 'chuva'); });
+  assert.strictEqual(ev.batida, b0, 'não mexe no original');
+  // melodia: posição segue a altura (nota mais aguda = posição maior)
+  const m0 = mapa.melodia[10];
+  const mel = Ed.espalhar(Object.assign({}, ev, { batida: m0.b - 0.01 }), mapa, 'melodia', 8);
+  assert.ok(mel.length >= 2);
+  const notas = mapa.melodia.filter(n => n.b > m0.b - 0.01 && n.b < m0.b + 7.99);
+  for (let i = 1; i < mel.length; i++) {
+    const subiu = notas[i].nota - notas[i - 1].nota;
+    if (subiu) assert.strictEqual(Math.sign(mel[i].pos - mel[i - 1].pos), Math.sign(subiu), `nota ${i}`);
+  }
+  for (const n of mel) assert.ok(n.pos >= -0.8 - 1e-9 && n.pos <= 0.8 + 1e-9);
+  // grade de 1/2 batida: 15 cópias em 8 batidas (sem repetir a do original)
+  assert.strictEqual(Ed.espalhar({ batida: 4, tipo: 'laser', pos: 0 }, mapa, 'm', 8).length, 15);
+  // nunca mais que o limite, e cada cópia é válida
+  const muitas = Ed.espalhar({ batida: 0, tipo: 'anel', x: 0, y: 0 }, mapa, 'q', 64);
+  assert.strictEqual(muitas.length, M.CONFIG.editor.espalharMax);
+  const v = P.validar({ id: 't', bpm: 120, duracaoBatidas: 200, eventos: bumbos.concat(mel) });
+  assert.strictEqual(v.avisos.length, 0, String(v.avisos));
+});
+
 test('compilar pro editor: faixas de cada evento, pistas sem sobrepor e o que passou do fim', () => {
   const fase = { id: 'u-x', bpm: 120, duracaoBatidas: 40, eventos: [
     { batida: 4, tipo: 'laser', pos: 0, aviso: 2, dur: 2 },

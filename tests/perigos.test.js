@@ -66,6 +66,36 @@ test('teleporte: entrar num portal leva pro outro, sem ficar indo e voltando', (
   assert.ok(Math.abs(r.alma.x - 72) < 1e-6 && Math.abs(r.alma.y - 46) < 1e-6, `saiu do outro lado (${r.alma.x.toFixed(1)}, ${r.alma.y.toFixed(1)})`);
 });
 
+test('labirinto vivo: mesma variação = mesmo labirinto, sempre com caminho, e quem fica parado morre', () => {
+  const ev = (semente, extra) => [Object.assign({ batida: 4, tipo: 'labirinto', de: 'cima', semente, linhas: 12, passo: 2, aviso: 2 }, extra || {})];
+  const sp = (e) => Patterns.compilar(fase(e), CONFIG.caixa).specs.find(x => x.k === Patterns.TIPOS.LABIRINTO);
+  assert.strictEqual(JSON.stringify(sp(ev(7)).buraco), JSON.stringify(sp(ev(7)).buraco), 'determinístico');
+  assert.notStrictEqual(JSON.stringify(sp(ev(7)).buraco), JSON.stringify(sp(ev(8)).buraco), 'outra variação, outro labirinto');
+  for (let semente = 0; semente < 40; semente++) {
+    for (const extra of [{}, { colunas: 3 }, { colunas: 8, passo: 1 }, { de: 'esquerda', colunas: 5 }]) {
+      const s = sp(ev(semente, extra));
+      const salto = Math.max(1, Math.floor(CONFIG.alma.velocidade * s.passo * CONFIG.perigos.labirinto.folgaSalto / s.cel));
+      for (let j = 0; j + 1 < s.n; j++) {
+        assert.ok(Math.abs(s.buraco[j + 1] - s.buraco[j]) <= salto, `semente ${semente}: buraco pulou demais`);
+        const a = Math.min(s.buraco[j], s.buraco[j + 1]), b = Math.max(s.buraco[j], s.buraco[j + 1]);
+        for (const e of s.paredes[j]) assert.ok(e <= a || e > b, `semente ${semente}: parede no meio do caminho (faixa ${j}, borda ${e})`);
+      }
+    }
+  }
+  // parada no centro: a primeira linha passa por ela (a não ser que o buraco esteja bem ali)
+  let mortes = 0;
+  for (let semente = 0; semente < 6; semente++) {
+    const r = corrida(fase(ev(semente))); rodar(r, 0, 12, {});
+    if (r.estado === 'morto') mortes++;
+  }
+  assert.ok(mortes >= 4, `quem fica parado morre quase sempre (${mortes}/6)`);
+  // dentro do buraco da linha, a parede passa sem encostar
+  const s = sp(ev(3)), off = s.cel * 2;
+  const v = Patterns.linhaLabirinto(s, off, 1), uBuraco = -s.extU + (s.buraco[1] + 0.5) * s.cel;
+  assert.ok(Patterns.distLabirinto(s, off, uBuraco, v) > 5, 'no meio do buraco: longe da parede');
+  assert.ok(Patterns.distLabirinto(s, off, uBuraco + s.cel, v) < 0 || s.buraco[1] === s.nc - 1, 'do lado do buraco: dentro da parede');
+});
+
 test('solver prova uma fase pequena de cada perigo novo', { timeout: 120000 }, () => {
   const S = carregar(['config.js', 'patterns.js', 'sim.js', 'levels.js', 'solver.js']).pegar('Solver');
   const casos = {
@@ -74,6 +104,7 @@ test('solver prova uma fase pequena de cada perigo novo', { timeout: 120000 }, (
     blocos: [{ batida: 6, tipo: 'bloco', x: 0, larg: 60, alt: 40, aviso: 2 }],
     zonas: [{ batida: 8, tipo: 'zona', modo: 'pare', x: 0, y: 0, larg: 288, alt: 184, dur: 4, aviso: 2 }],
     portal: [{ batida: 2, tipo: 'portal', x: -0.8, y: 0, x2: 0.8, y2: 0, dur: 20, aviso: 1 }],
+    labirinto: [{ batida: 2, tipo: 'labirinto', de: 'direita', semente: 5, linhas: 8, passo: 1.5, aviso: 2 }],
   };
   for (const [nome, ev] of Object.entries(casos)) {
     const p = S.provar(fase(ev));

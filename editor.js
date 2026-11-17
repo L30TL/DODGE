@@ -13,7 +13,7 @@
 
 const Editor = (() => {
   const TIPOS = ['chuva', 'fogo', 'laser', 'paredes', 'espiral', 'teleguiada', 'anel', 'moeda',
-    'serra', 'bloco', 'zona', 'portal', 'caixa', 'girar', 'escuro', 'inverter', 'espelho', 'modo', 'plataforma'];
+    'serra', 'bloco', 'zona', 'portal', 'labirinto', 'caixa', 'girar', 'escuro', 'inverter', 'espelho', 'modo', 'plataforma', 'camera', 'chefe'];
   const ehMod = (tipo) => !!Patterns.MODIFICADORES[tipo];
   const arred = (v) => Math.round(v * 1000) / 1000;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -50,7 +50,11 @@ const Editor = (() => {
       campo('guiaDur', 'num', 0.25, 1.5), TAM(), AV()],
     anel: () => [...XY(), campo('quantidade', 'int', 1, 12), VEL(), campo('giro', 'num', 5, 0), campo('raio', 'num', 2, 18), TAM(), AV()],
     moeda: () => [...XY(), campo('id', 'int', 1, 0), campo('dur', 'num', 0.25, 4)],
-    caixa: () => [campo('largura', 'num', 0.05, 1), campo('altura', 'num', 0.05, 1), campo('dur', 'num', 0.25, 0), AV()],
+    // caixa: tamanho, andar pela tela (vazio = fica onde está) e forma (vazio = não muda)
+    caixa: () => [campo('largura', 'num', 0.05, 1), campo('altura', 'num', 0.05, 1),
+      campo('x', 'num', 0.1, undefined, { opcional: true, rot: 'andarX' }), campo('y', 'num', 0.1, undefined, { opcional: true, rot: 'andarY' }),
+      campo('forma', 'enum', 0, undefined, { opcoes: [undefined, 'retangulo', 'circulo', 'triangulo'], vazio: 'nada' }),
+      campo('dur', 'num', 0.25, 0), AV()],
     girar: () => [campo('angulo', 'num', 15, 0), campo('dur', 'num', 0.25, 0), AV()],
     escuro: () => [campo('nivel', 'num', 0.05, 0.9), campo('raio', 'num', 4, CONFIG.caixa.raioLuz, { rot: 'raioLuz' }),
       campo('dur', 'num', 0.25, 0), AV()],
@@ -66,6 +70,14 @@ const Editor = (() => {
       VEL(CONFIG.perigos.bloco.vel), campo('dur', 'num', 0.25, 8), AV()],
     zona: () => [campo('modo', 'enum', 0, 'pare', { opcoes: ['pare', 'mova'], rot: 'zonaModo' }), ...XY(), campo('larg', 'num', 4, 80), campo('alt', 'num', 4, 60), campo('dur', 'num', 0.25, 4), AV()],
     portal: () => [...XY(), campo('x2', 'num', CONFIG.editor.passoPos, 0.6), campo('y2', 'num', CONFIG.editor.passoPos, 0), campo('dur', 'num', 0.25, 8), AV()],
+    // labirinto vivo: entra pelo lado "de" e anda uma casa a cada "passo" batidas (variação = outro labirinto)
+    labirinto: () => [LADO('cima'), campo('colunas', 'int', 1, CONFIG.perigos.labirinto.colunas),
+      campo('linhas', 'int', 1, CONFIG.perigos.labirinto.linhas, { rot: 'linhasLab' }), campo('passo', 'num', 0.5, CONFIG.perigos.labirinto.passo),
+      campo('semente', 'int', 1, 1), campo('larg', 'num', 1, CONFIG.perigos.labirinto.larg), AV()],
+    // câmera: o estado novo (zoom e cores) + uma tremida no início
+    camera: () => [campo('zoom', 'num', 0.05, 1), campo('tremida', 'num', 1, 0), campo('inverter', 'bool', 0, false, { rot: 'inverterCores' }),
+      campo('dur', 'num', 0.25, 0)],
+    chefe: () => [campo('lado', 'enum', 0, 'cima', { opcoes: ['cima', 'esquerda', 'direita'] }), campo('dur', 'num', 1, 32)],
   };
   const camposDe = (ev) => (CAMPOS[ev.tipo] ? CAMPOS[ev.tipo](ev) : []);
 
@@ -135,6 +147,8 @@ const Editor = (() => {
     modo: { modo: 'gravidade' }, plataforma: { x: 0, y: 0.5, larg: 80, dur: 8 },
     serra: { x: -0.5, y: -0.4, ang: 30, dur: 8 }, bloco: { x: 0, larg: 40, alt: 24 }, zona: { modo: 'pare', x: 0, y: 0, larg: 80, alt: 60, dur: 4 },
     portal: { x: -0.6, y: 0, x2: 0.6, y2: 0, dur: 8 },
+    camera: { zoom: 1.25, tremida: 4, dur: 1 }, chefe: { lado: 'cima', dur: 32 },
+    labirinto: { de: 'cima', colunas: 6, linhas: 6, passo: 2, semente: 1 },
   };
   function novoEvento(tipo, batida, fase) {
     const ev = Object.assign({ batida: arred(batida), tipo }, JSON.parse(JSON.stringify(NOVOS[tipo] || {})));
@@ -208,6 +222,29 @@ const Editor = (() => {
   }
   const passoDoIma = (modo) => GRADE[modo] || 0.25;
 
+  // Mapa musical: cópias do evento em cada nota da voz do ímã (bumbo, caixa ou melodia) — ou na grade
+  // dele — nas próximas "batidas" depois do evento. Na melodia, a posição segue a altura da nota
+  // (mais aguda = mais pra direita/baixo do campo de posição). Devolve os eventos novos (não mexe na fase).
+  function espalhar(ev, mapa, modo, batidas) {
+    const b0 = ev.batida, b1 = b0 + batidas, dentro = (b) => b > b0 + 1e-6 && b < b1 - 1e-6;
+    let notas;
+    if (modo === 'bumbo' || modo === 'caixa') notas = (mapa ? mapa[modo] : []).filter(dentro).map(b => ({ b }));
+    else if (modo === 'melodia') notas = (mapa ? mapa.melodia : []).filter(n => dentro(n.b)).map(n => ({ b: n.b, nota: n.nota }));
+    else {
+      const p = GRADE[modo] || 1;
+      notas = [];
+      for (let b = Math.floor(b0 / p + 1e-6) * p + p; dentro(b); b += p) notas.push({ b });
+    }
+    const campoPos = camposDe(ev).find(c => c.posicao);
+    const faixa = mapa ? Math.max(1, mapa.notaMax - mapa.notaMin) : 1;
+    return notas.slice(0, CONFIG.editor.espalharMax).map(n => {
+      const c = JSON.parse(JSON.stringify(ev));
+      c.batida = arred(n.b);
+      if (n.nota !== undefined && campoPos) c[campoPos.k] = arred(clamp(-0.8 + 1.6 * (n.nota - mapa.notaMin) / faixa, -1, 1));
+      return c;
+    });
+  }
+
   // ------------------------------------------------------- compilação -----
   // Compila só o que cabe na música (o que passou do fim fica guardado, mas não acontece).
   // Devolve também, pra cada evento do editor: quando o aviso começa, quando fica perigoso
@@ -266,7 +303,7 @@ const Editor = (() => {
   }
 
   return { TIPOS, ehMod, CAMPOS, camposDe, limites, valor, lista, ajustar, posAdicionar, posRemover, novoEvento,
-    Historico, dadosMusica, mapaMusical, busca, IMAS, imantar, passoDoIma, compilar, posicaoDoToque, ORIENTS };
+    Historico, dadosMusica, mapaMusical, busca, IMAS, imantar, passoDoIma, espalhar, compilar, posicaoDoToque, ORIENTS };
 })();
 
 // =============================================================================
@@ -442,6 +479,21 @@ if (typeof UI !== 'undefined') {
       if (ed.sel < 0) return;
       const ev = ed.fase.eventos[ed.sel];
       colarEvento(ev, ev.batida + 1);
+    }
+    // Mapa musical: copia o selecionado pras notas da voz do ímã nos próximos compassos.
+    function espalharSel() {
+      if (ed.sel < 0) return;
+      const voz = t('editor.imas.' + ed.ima);
+      const novos = Editor.espalhar(ed.fase.eventos[ed.sel], ed.mapa, ed.ima, CONFIG.editor.espalharBatidas)
+        .filter(n => n.batida <= ed.dur);
+      const cabem = Math.max(0, CONFIG.limites.maxEventos - ed.fase.eventos.length);
+      if (!novos.length) { aviso(t('editor.espalharNada', { voz })); return; }
+      if (!cabem) { aviso(t('editor.limite')); return; }
+      registrar();
+      for (const n of novos.slice(0, cabem)) ed.fase.eventos.push(n);
+      Sound.sfx('confirmar');
+      aviso(t('editor.espalhado', { n: Math.min(cabem, novos.length), voz }));
+      mudou();
     }
     function copiar() {
       if (ed.sel < 0) return;
@@ -634,6 +686,7 @@ if (typeof UI !== 'undefined') {
       }
       const ev = ed.fase.eventos[ed.sel];
       linhas.push({ tipo: 'cab', y, ev });
+      bt({ x: I.x + I.w - 62, y, w: 18, h: 13, icone: ic('nota', PAL.ouro), acao: espalharSel });
       bt({ x: I.x + I.w - 42, y, w: 18, h: 13, icone: ic('copia'), acao: duplicarSel });
       bt({ x: I.x + I.w - 22, y, w: 18, h: 13, icone: ic('lixo', PAL.perigoClaro), acao: apagarSel });
       y += 17;
@@ -759,9 +812,9 @@ if (typeof UI !== 'undefined') {
       pc.save();
       pc.translate(PW / 2, PH / 2);
       if (est.rad) pc.rotate(est.rad);
-      pc.fillStyle = PAL.preto; pc.fillRect(-bw, -bh, bw * 2, bh * 2);
+      pc.fillStyle = PAL.preto; Render.formaCaixa(pc, est.forma, bw, bh); pc.fill();
       pc.save();
-      pc.beginPath(); pc.rect(-bw, -bh, bw * 2, bh * 2); pc.clip();
+      Render.formaCaixa(pc, est.forma, bw, bh); pc.clip();
       const op = { hitbox: false, reduzido: false, alma: alma0, frame: Game.frame, piscaMorte: false };
       Render.ataques(pc, ed.at, t0, batida, op);
       pc.globalAlpha = 0.45;
@@ -774,9 +827,12 @@ if (typeof UI !== 'undefined') {
       marcasSelecao(pc);
       pc.restore();
       const b = CONFIG.caixa.borda;
-      pc.fillStyle = (est.invX || est.invY) ? PAL.roxo : PAL.branco;
-      pc.fillRect(-bw - b, -bh - b, bw * 2 + b * 2, b); pc.fillRect(-bw - b, bh, bw * 2 + b * 2, b);
-      pc.fillRect(-bw - b, -bh, b, bh * 2); pc.fillRect(bw, -bh, b, bh * 2);
+      pc.fillStyle = pc.strokeStyle = (est.invX || est.invY) ? PAL.roxo : PAL.branco;
+      if (est.forma && est.forma !== 'retangulo') { pc.lineWidth = b; Render.formaCaixa(pc, est.forma, bw + b / 2, bh + b / 2); pc.stroke(); }
+      else {
+        pc.fillRect(-bw - b, -bh - b, bw * 2 + b * 2, b); pc.fillRect(-bw - b, bh, bw * 2 + b * 2, b);
+        pc.fillRect(-bw - b, -bh, b, bh * 2); pc.fillRect(bw, -bh, b, bh * 2);
+      }
       Render.avisosMods(pc, ed.comp, t0, est, batida, bw, bh, alma0);
       pc.restore();
       c.save();
@@ -818,7 +874,7 @@ if (typeof UI !== 'undefined') {
     function valorTexto(ev, c) {
       const v = Editor.valor(ev, c);
       if (c.t === 'bool') return t('editor.opcoes.' + (v ? 'sim' : 'nao'));
-      if (c.t === 'enum') return t('editor.opcoes.' + (v === undefined ? 'fechar' : v));
+      if (c.t === 'enum') return t('editor.opcoes.' + (v === undefined ? (c.vazio || 'fechar') : v));
       if (c.t === 'orient') return v === 'v' || v === 'h' ? t('editor.opcoes.' + v) : fmt(v);
       if (v === undefined) return t('editor.opcoes.nada');
       return fmt(v);
@@ -1181,6 +1237,7 @@ if (typeof UI !== 'undefined') {
         case 'Home': moverCursor(0); break;
         case 'End': moverCursor(ed.dur); break;
         case 'KeyT': testar(false); break;
+        case 'KeyE': espalharSel(); break;
         case 'KeyM': ed.ima = Editor.IMAS[(Editor.IMAS.indexOf(ed.ima) + 1) % Editor.IMAS.length]; aviso(t('editor.ima', { modo: t('editor.imas.' + ed.ima) })); break;
         case 'Equal': case 'NumpadAdd': zoom(1.5); break;
         case 'Minus': case 'NumpadSubtract': zoom(1 / 1.5); break;
