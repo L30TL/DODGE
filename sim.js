@@ -58,6 +58,7 @@ const Sim = (() => {
       a.vx = 0; a.vy = 0;
       this.eventos.length = 0;
       this.modo = null;
+      this.vel = 0; this._px = undefined; this._py = undefined; this._recarga = 0; this._chegou = null; this._chegouEm = null;
       this.atualizarCaixa(t0);
       a.x = finito(x) ? clamp(x, -this.lim.x, this.lim.x) : 0;
       a.y = finito(y) ? clamp(y, -this.lim.y, this.lim.y) : 0;
@@ -242,6 +243,57 @@ const Sim = (() => {
       a.x = nx; a.y = ny;
     }
 
+    // Depois de mover: blocos pousados empurram a alma pra fora (em cima deles é chão) e os
+    // portais de teleporte levam pro outro lado. Devolve true se teleportou.
+    depoisDeMover(t, dt) {
+      const a = this.alma, at = this.at, T = Patterns.TIPOS, m = CONFIG.alma.margemParede, P = CONFIG.perigos.portal;
+      let teleportou = false;
+      // velocidade média (zonas PARE/MOVA): suavizada pra não depender de um quadro só
+      if (dt > 0) {
+        const v = Math.hypot(a.x - (this._px === undefined ? a.x : this._px), a.y - (this._py === undefined ? a.y : this._py)) / dt;
+        const k = 1 - Math.exp(-dt / CONFIG.perigos.zona.suavizar);
+        this.vel = (this.vel || 0) + (Math.min(v, 2000) - (this.vel || 0)) * k;
+      }
+      for (let i = 0; i < at.n; i++) {
+        const s = at.vivos[i].s;
+        if (t < s.t0 || t >= s.tF) continue;
+        if (s.k === T.BLOCO) {
+          const x0 = s.x - s.larg / 2 - m, x1 = s.x + s.larg / 2 + m, y0 = s.yFim - m, y1 = s.yFim + s.alt + m;
+          if (a.x <= x0 || a.x >= x1 || a.y <= y0 || a.y >= y1) continue;
+          const e = a.x - x0, d = x1 - a.x, c = a.y - y0, b = y1 - a.y, menor = Math.min(e, d, c, b);
+          if (menor === c) { a.y = y0; if ((this.est.grav || 1) > 0 && this.modo === 'gravidade') { a.vy = 0; a.chao = true; a.tChao = 0; } }
+          else if (menor === b) { a.y = y1; if (a.vy < 0) a.vy = 0; }
+          else if (menor === e) a.x = x0; else a.x = x1;
+        } else if (s.k === T.TELEPORTE) {
+          // chegou por um portal: só teleporta de novo depois de sair de cima dele (senão fica indo e voltando)
+          const naA = Math.hypot(a.x - s.x, a.y - s.y) < P.raio, naB = Math.hypot(a.x - s.x2, a.y - s.y2) < P.raio;
+          if (this._chegou === s && !(this._chegouEm === 'a' ? naA : naB)) this._chegou = null;
+          if (this._recarga > t || this._chegou === s) continue;
+          const para = naA ? [s.x2, s.y2] : naB ? [s.x, s.y] : null;
+          if (para) {
+            a.x = clamp(para[0], -this.lim.x, this.lim.x); a.y = clamp(para[1], -this.lim.y, this.lim.y);
+            this._recarga = t + P.recarga; teleportou = true;
+            this._chegou = s; this._chegouEm = naA ? 'b' : 'a';
+            this.eventos.push({ tipo: 'teleporte', s });
+          }
+        }
+      }
+      this._px = a.x; this._py = a.y;
+      return teleportou;
+    }
+
+    // Zona PARE (mexeu dentro, morre) ou MOVA (parou dentro, morre). Devolve o vivo da zona ou null.
+    zonaViolada(t) {
+      const a = this.alma, at = this.at, Z = CONFIG.perigos.zona;
+      for (let i = 0; i < at.n; i++) {
+        const o = at.vivos[i], s = o.s;
+        if (s.k !== Patterns.TIPOS.ZONA || t < s.t0 || t >= s.tF) continue;
+        if (Math.abs(a.x - s.x) > s.larg / 2 || Math.abs(a.y - s.y) > s.alt / 2) continue;
+        if (s.pare ? this.vel > Z.limiarPare : this.vel < Z.limiarMova) return o;
+      }
+      return null;
+    }
+
     // Escudo: projétil que chega no raio do escudo, do lado em que ele está, some (bloqueado).
     bloquear(t, px, py) {
       const S = CONFIG.modos.escudo, at = this.at, a = this.alma;
@@ -269,10 +321,12 @@ const Sim = (() => {
       if (dts > CONFIG.sim.passoMax) dts = CONFIG.sim.passoMax;
       const tIni = alvo - dts;
       const a = this.alma;
-      const ox = a.x, oy = a.y;
+      let ox = a.x, oy = a.y;
       const est = this.atualizarCaixa(alvo);
       this._tMover = alvo;
       this.mover(dts, entrada);
+      // blocos pousados são sólidos (e chão); portal leva pro outro lado (sem "varrer" a caixa no caminho)
+      if (this.depoisDeMover(alvo, dts)) { ox = a.x; oy = a.y; }
       this.at.atualizar(alvo, dts, a);
       // colisão em sub-passos: nada atravessa nada, mesmo com frame lento
       const dist = Math.hypot(a.x - ox, a.y - oy);
@@ -302,6 +356,7 @@ const Sim = (() => {
           break;
         }
       }
+      if (!matou && !this.invencivel) { const z = this.zonaViolada(alvo); if (z) { matou = z; mx = a.x; my = a.y; mt = alvo; } }
       if (matou) {
         a.x = mx; a.y = my;
         this.morrer(matou, mt);

@@ -196,3 +196,10 @@ Encontrados na auditoria da Etapa 0 (17/11/2026). "Sonda" = teste de navegador q
 - **Causa:** o jogo só olhava o que estava apertado NA HORA do frame; o que começava e terminava entre dois frames não existia.
 - **Correção:** a entrada guarda as teclas apertadas desde o último frame (`Input.apertou`), e cada toque novo conta pelo número da sessão do toque (mesmo que já tenha soltado).
 - **Teste:** `tools/navegador/modos.js` (clique rápido pula; ↓ rápido troca de trilho).
+
+## B28 — Parado em cima do portal de saída, a alma ficava indo e voltando · corrigido (0.9.0)
+- **Encontrado:** na Sessão 8, no teste do teleporte (`tests/perigos.test.js`), antes de entrar em qualquer fase.
+- **Reproduzir:** entrar num portal e ficar parado em cima do portal de saída: a cada 0,35 s a alma teleportava de volta.
+- **Causa:** só havia um tempo de recarga; passado o tempo, estar em cima da saída contava como entrar nela.
+- **Correção:** depois de chegar por um portal, só teleporta de novo quando sair de cima dele.
+- **Teste:** `tests/perigos.test.js` › teleporte: entrar num portal leva pro outro, sem ficar indo e voltando.

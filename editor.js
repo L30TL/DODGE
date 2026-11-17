@@ -13,7 +13,7 @@
 
 const Editor = (() => {
   const TIPOS = ['chuva', 'fogo', 'laser', 'paredes', 'espiral', 'teleguiada', 'anel', 'moeda',
-    'caixa', 'girar', 'escuro', 'inverter', 'espelho', 'modo', 'plataforma'];
+    'serra', 'bloco', 'zona', 'portal', 'caixa', 'girar', 'escuro', 'inverter', 'espelho', 'modo', 'plataforma'];
   const ehMod = (tipo) => !!Patterns.MODIFICADORES[tipo];
   const arred = (v) => Math.round(v * 1000) / 1000;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -36,7 +36,8 @@ const Editor = (() => {
     chuva: () => [POS(), LADO('cima'), VEL(), TAM(), INTER(), AV()],
     fogo: () => [POS(), campo('eixo', 'enum', 0, 'h', { opcoes: ['h', 'v'] }), campo('alternar', 'bool', 0, true), VEL(), TAM(), INTER(), AV()],
     laser: () => [POS(), campo('orient', 'orient', 0, 'v'), campo('larg', 'num', 2, CONFIG.ataques.larguraLaser),
-      campo('dur', 'num', 0.25, CONFIG.ataques.duracaoLaser), campo('ate', 'num', CONFIG.editor.passoPos, undefined, { opcional: true }), INTER(), AV()],
+      campo('dur', 'num', 0.25, CONFIG.ataques.duracaoLaser), campo('ate', 'num', CONFIG.editor.passoPos, undefined, { opcional: true }),
+      campo('giro', 'num', 15, 0), INTER(), AV()],
     paredes: (ev) => (ev.modo === 'buraco'
       ? [campo('modo', 'enum', 0, undefined, { opcoes: [undefined, 'buraco'] }), LADO('esquerda'), POS('centro'),
         campo('espaco', 'num', 4, 40), VEL(90), campo('larg', 'num', 2, 10), INTER(), AV()]
@@ -60,6 +61,11 @@ const Editor = (() => {
       ...(ev.modo === 'gravidade' ? [campo('lado', 'enum', 0, 'baixo', { opcoes: ['baixo', 'cima'], rot: 'gravidadePra' })] : []),
       ...(ev.modo === 'trilhos' ? [campo('linhas', 'int', 1, CONFIG.modos.trilhos.linhas)] : []), AV()],
     plataforma: () => [...XY(), campo('larg', 'num', 4, 60), campo('dur', 'num', 0.25, 8), AV()],
+    serra: () => [...XY(), campo('ang', 'num', 15, 30), VEL(CONFIG.perigos.serra.vel), campo('tam', 'num', 2, CONFIG.perigos.serra.tam), campo('dur', 'num', 0.25, 8), AV()],
+    bloco: () => [campo('x', 'num', CONFIG.editor.passoPos, 0, { posicao: true }), campo('larg', 'num', 4, 40), campo('alt', 'num', 4, 24),
+      VEL(CONFIG.perigos.bloco.vel), campo('dur', 'num', 0.25, 8), AV()],
+    zona: () => [campo('modo', 'enum', 0, 'pare', { opcoes: ['pare', 'mova'], rot: 'zonaModo' }), ...XY(), campo('larg', 'num', 4, 80), campo('alt', 'num', 4, 60), campo('dur', 'num', 0.25, 4), AV()],
+    portal: () => [...XY(), campo('x2', 'num', CONFIG.editor.passoPos, 0.6), campo('y2', 'num', CONFIG.editor.passoPos, 0), campo('dur', 'num', 0.25, 8), AV()],
   };
   const camposDe = (ev) => (CAMPOS[ev.tipo] ? CAMPOS[ev.tipo](ev) : []);
 
@@ -127,6 +133,8 @@ const Editor = (() => {
     caixa: { largura: 0.6, altura: 0.6, dur: 2 }, girar: { angulo: 45, dur: 2 }, escuro: { nivel: 0.9, dur: 1 },
     inverter: { x: true }, espelho: { eixo: 'x' },
     modo: { modo: 'gravidade' }, plataforma: { x: 0, y: 0.5, larg: 80, dur: 8 },
+    serra: { x: -0.5, y: -0.4, ang: 30, dur: 8 }, bloco: { x: 0, larg: 40, alt: 24 }, zona: { modo: 'pare', x: 0, y: 0, larg: 80, alt: 60, dur: 4 },
+    portal: { x: -0.6, y: 0, x2: 0.6, y2: 0, dur: 8 },
   };
   function novoEvento(tipo, batida, fase) {
     const ev = Object.assign({ batida: arred(batida), tipo }, JSON.parse(JSON.stringify(NOVOS[tipo] || {})));
@@ -269,8 +277,9 @@ if (typeof UI !== 'undefined') {
   // Formata número pro inspetor: 1.5, -0.4, 120.
   const fmt = (v) => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : String(v));
   // rosa = perigo; roxo = muda a caixa/a alma; ouro = moeda; azul = plataforma (ajuda)
-  const corDoTipo = (tipo) => (tipo === 'moeda' ? PAL.ouro : tipo === 'plataforma' ? PAL.azul : Editor.ehMod(tipo) ? PAL.roxo : PAL.perigo);
-  const corEscuraDoTipo = (tipo) => (tipo === 'moeda' ? PAL.ouroEscuro : tipo === 'plataforma' ? PAL.azulEscuro : Editor.ehMod(tipo) ? PAL.roxoEscuro : PAL.perigoEscuro);
+  const AJUDA = { plataforma: 1, portal: 1 };            // não matam (azul)
+  const corDoTipo = (tipo) => (tipo === 'moeda' ? PAL.ouro : AJUDA[tipo] ? PAL.azul : Editor.ehMod(tipo) ? PAL.roxo : tipo === 'zona' ? PAL.laranja : PAL.perigo);
+  const corEscuraDoTipo = (tipo) => (tipo === 'moeda' ? PAL.ouroEscuro : AJUDA[tipo] ? PAL.azulEscuro : Editor.ehMod(tipo) ? PAL.roxoEscuro : tipo === 'zona' ? PAL.laranjaEscuro : PAL.perigoEscuro);
   const nomeMusica = (id) => t('editor.musicas.' + id);
 
   // Mostra o código de uma fase verificada (ou diz o que falta). aviso(txt) = mensagem rápida da tela.
@@ -731,7 +740,9 @@ if (typeof UI !== 'undefined') {
           else { hori(l[0] * HH - esp / 2, 0); hori(l[0] * HH + esp / 2, 0); }
           break;
         }
-        case 'espiral': case 'anel': case 'moeda': case 'plataforma': mira((ev.x || 0) * HW, (ev.y || 0) * HH); break;
+        case 'espiral': case 'anel': case 'moeda': case 'plataforma': case 'serra': case 'zona': mira((ev.x || 0) * HW, (ev.y || 0) * HH); break;
+        case 'bloco': vert((ev.x || 0) * HW, 0); break;
+        case 'portal': mira((ev.x !== undefined ? ev.x : -0.6) * HW, (ev.y || 0) * HH); mira((ev.x2 !== undefined ? ev.x2 : 0.6) * HW, (ev.y2 || 0) * HH); break;
       }
     }
 

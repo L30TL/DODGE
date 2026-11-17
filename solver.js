@@ -35,6 +35,7 @@ const Solver = (() => {
     const rH = CONFIG.alma.raioHitbox + CONFIG.solver.margem;   // margem extra = conservador
     const PALAVRAS = (N + 31) >> 5;
     const hist = op.caminho ? [] : null;                         // o alcançável de cada passo (pra refazer o caminho)
+    const zonasHist = [];                                        // as zonas PARE/MOVA valendo em cada passo
     const T = Patterns.TIPOS;
     const passos = Math.ceil(comp.duracao / dt);
     const porBatida = [];            // menor área alcançável (fração) em cada batida
@@ -48,6 +49,8 @@ const Solver = (() => {
     };
     let credito = 0;
     let k = 0;
+    const zonas = [], portais = [];
+    const pare = new Uint8Array(N), mova = new Uint8Array(N);   // zonas PARE (não pode se mexer) e MOVA (não pode ficar)
     const self = {
       resultado: null,
       get progresso() { return Math.min(1, k / (passos + 1)); },
@@ -78,10 +81,11 @@ const Solver = (() => {
           credito += Math.cos(Math.PI / 8) / Math.cos(Math.PI / 8 - d);
           const anda = credito >= 1 - 1e-9;
           if (anda) credito -= 1;
+          zonas.length = 0; portais.length = 0;
           for (let q = 0; q < at.n; q++) {
             const o = at.vivos[q], s = o.s;
-            if (s.k === T.BALA) {
-              if (tt < s.t0) continue;
+            if (s.k === T.BALA || s.k === T.SERRA) {
+              if (tt < s.t0 || (s.k === T.SERRA && tt - dt >= s.tF)) continue;
               const r = s.hr + rH;
               const i0 = Math.max(0, Math.floor((o.x - r) / g + ex)), i1 = Math.min(nx - 1, Math.ceil((o.x + r) / g + ex));
               const j0 = Math.max(0, Math.floor((o.y - r) / g + ey)), j1 = Math.min(ny - 1, Math.ceil((o.y + r) / g + ey));
@@ -135,6 +139,20 @@ const Solver = (() => {
                   if (!perigo[id] && at.distancia(o, tt, cx(i), cy(j)) < rH) perigo[id] = 1;
                 }
               }
+            } else if (s.k === T.BLOCO) {
+              if (tt < s.tQ || tt - dt >= s.tF) continue;
+              const pousado = tt >= s.t0;
+              const te = pousado ? tt : Math.min(tt, s.t0 - 1e-6);
+              const topo = Patterns.topoBloco(s, te), mrg = pousado ? CONFIG.alma.margemParede : rH;
+              const i0 = Math.max(0, Math.floor((s.x - s.larg / 2 - mrg) / g + ex)), i1 = Math.min(nx - 1, Math.ceil((s.x + s.larg / 2 + mrg) / g + ex));
+              const j0 = Math.max(0, Math.floor((topo - mrg) / g + ey)), j1 = Math.min(ny - 1, Math.ceil((topo + s.alt + mrg) / g + ey));
+              for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+                if (Math.abs(cx(i) - s.x) < s.larg / 2 + mrg && cy(j) > topo - mrg && cy(j) < topo + s.alt + mrg) perigo[j * nx + i] = 1;
+              }
+            } else if (s.k === T.ZONA && tt >= s.t0 - (s.pare ? CONFIG.solver.antecipaPare : CONFIG.solver.antecipaMova) && tt < s.tF) {
+              zonas.push(s);
+            } else if (s.k === T.TELEPORTE && tt >= s.t0 && tt < s.tF) {
+              portais.push(s);
             } else if (s.k === T.LASER) {
               if (tt < s.t0 || tt - dt >= s.t1) continue;
               const te = Math.min(tt, s.t1 - 1e-6);
@@ -161,14 +179,40 @@ const Solver = (() => {
             const bits = new Uint32Array(PALAVRAS);
             for (let id = 0; id < N; id++) if (R[id]) bits[id >> 5] |= 1 << (id & 31);
             hist.push(bits);                                     // de onde dá pra partir neste passo
+            zonasHist.push(zonas.length ? zonas.slice() : null);
           }
+          // zonas: dentro da PARE não dá pra entrar nem sair andando; dentro da MOVA não dá pra ficar parado
+          if (zonas.length) {
+            pare.fill(0); mova.fill(0);
+            for (const z of zonas) {
+              for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+                if (Math.abs(cx(i) - z.x) <= z.larg / 2 && Math.abs(cy(j) - z.y) <= z.alt / 2) (z.pare ? pare : mova)[j * nx + i] = 1;
+              }
+            }
+          }
+          const vizinho = (id, viz) => R[viz] && !(zonas.length && (pare[id] || pare[viz]));
           // R2 = dilata(R) ∩ seguro
           let area = 0;
           for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
             const id = j * nx + i;
-            let r = R[id] || (anda && ((i > 0 && R[id - 1]) || (i < nx - 1 && R[id + 1]) || (j > 0 && R[id - nx]) || (j < ny - 1 && R[id + nx])));
+            let r = (R[id] && !(zonas.length && mova[id])) || (anda && ((i > 0 && vizinho(id, id - 1)) || (i < nx - 1 && vizinho(id, id + 1)) ||
+              (j > 0 && vizinho(id, id - nx)) || (j < ny - 1 && vizinho(id, id + nx))));
             r = r && !perigo[id] ? 1 : 0;
             R2[id] = r; area += r;
+          }
+          // portal: quem alcança um lado, alcança o outro
+          for (const p of portais) {
+            const ida = (x, y) => (Math.round(y / g) + ey) * nx + (Math.round(x / g) + ex);
+            const raio = CONFIG.perigos.portal.raio;
+            let a1 = false, a2 = false;
+            for (let j = 0; j < ny && !(a1 && a2); j++) for (let i = 0; i < nx; i++) {
+              if (!R2[j * nx + i]) continue;
+              if (Math.hypot(cx(i) - p.x, cy(j) - p.y) < raio) a1 = true;
+              if (Math.hypot(cx(i) - p.x2, cy(j) - p.y2) < raio) a2 = true;
+            }
+            const b2 = ida(p.x2, p.y2), b1 = ida(p.x, p.y);
+            if (a1 && b2 >= 0 && b2 < N && !perigo[b2] && !R2[b2]) { R2[b2] = 1; area++; }
+            if (a2 && b1 >= 0 && b1 < N && !perigo[b1] && !R2[b1]) { R2[b1] = 1; area++; }
           }
           const tmp = R; R = R2; R2 = tmp;
           // passada de refinamento: nos instantes em que uma teleguiada mira, a alma tem que estar
@@ -200,7 +244,7 @@ const Solver = (() => {
         }
         self.resultado = { fase: fase.id, ok: morreuEm === null, morreuEm, minFrac, tMin, batidaMin: tMin / comp.B,
           pctMin: tMin / comp.duracao * 100, porBatida, avisosCurtos, specs: comp.specs.length, duracao: comp.duracao,
-          caminho: hist && morreuEm === null ? refazerCaminho(hist, bitsDe(R, PALAVRAS), nx, ny, ex, ey, g, dt) : null };
+          caminho: hist && morreuEm === null ? refazerCaminho(hist, bitsDe(R, PALAVRAS), nx, ny, ex, ey, g, dt, zonasHist) : null };
         return true;
       },
     };
@@ -216,7 +260,7 @@ const Solver = (() => {
   // Refaz um caminho que sobrevive, de trás pra frente. hist[k] = de onde dava pra partir no passo k
   // (seguro durante o passo inteiro); final = onde dá pra estar no último passo.
   // Devolve { dt, x: Float32Array, y: Float32Array }: a posição em cada passo (tempo k·dt).
-  function refazerCaminho(hist, final, nx, ny, ex, ey, g, dt) {
+  function refazerCaminho(hist, final, nx, ny, ex, ey, g, dt, zonasHist) {
     const tem = (bits, id) => (bits[id >> 5] >>> (id & 31)) & 1;
     const n = hist.length, cel = new Int32Array(n);
     // termina na célula alcançável mais perto do centro
@@ -226,12 +270,17 @@ const Solver = (() => {
       if (d < dm) { dm = d; melhor = id; }
     }
     cel[n - 1] = melhor;
+    const zonaEm = (zs, i, j, pare) => !!zs && zs.some(z => z.pare === pare && Math.abs((i - ex) * g - z.x) <= z.larg / 2 && Math.abs((j - ey) * g - z.y) <= z.alt / 2);
     for (let k = n - 1; k > 0; k--) {
-      const id = cel[k], i = id % nx, j = Math.floor(id / nx), ant = hist[k];
+      const id = cel[k], i = id % nx, j = Math.floor(id / nx), ant = hist[k], zs = zonasHist && zonasHist[k];
       let achou = -1;
       for (const [di, dj] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const a = i + di, b = j + dj;
-        if (a >= 0 && a < nx && b >= 0 && b < ny && tem(ant, b * nx + a)) { achou = b * nx + a; break; }
+        if (a < 0 || a >= nx || b < 0 || b >= ny || !tem(ant, b * nx + a)) continue;
+        const parado = di === 0 && dj === 0;
+        if (parado && zonaEm(zs, i, j, false)) continue;                                   // MOVA: não pode ficar
+        if (!parado && (zonaEm(zs, i, j, true) || zonaEm(zs, a, b, true))) continue;       // PARE: não pode andar
+        achou = b * nx + a; break;
       }
       if (achou < 0) {
         // a caixa encolheu e empurrou a alma: vem da alcançável mais perto
@@ -294,6 +343,9 @@ const Solver = (() => {
       }
       forcar = (kk) => presos.get(kk);
     }
+    // último recurso: a busca com a física de verdade (zonas, portais e blocos às vezes pedem)
+    const b = buscar(fase);
+    if (b.ok) return { ok: true, entradas: b.entradas, passadas: (passadas || CONFIG.solver.passadas) + 1, busca: true, analise: a };
     return { ok: false, analise: a, caminho: a.caminho, passadas: passadas || CONFIG.solver.passadas, morte: rep.morte };
   }
 
@@ -320,7 +372,7 @@ const Solver = (() => {
     const dirX = [0, 1, 0, -1][escudo | 0], dirY = [-1, 0, 1, 0][escudo | 0], cosMin = Math.cos(S.abertura / 2 * Math.PI / 180);
     for (let i = 0; i < at.n; i++) {
       const o = at.vivos[i], s = o.s;
-      if (o.morto || s.k === T.MOEDA || s.k === T.PLATAFORMA || s.k === T.ORBE || s.k === T.EMISSOR) continue;
+      if (o.morto || s.k === T.MOEDA || s.k === T.PLATAFORMA || s.k === T.ORBE || s.k === T.EMISSOR || s.k === T.ZONA || s.k === T.TELEPORTE) continue;
       if (s.k === T.BALA) {
         if (t < s.t0) continue;
         const bx = at.xBala(o, t) - x, by = at.yBala(o, t) - y, d = Math.hypot(bx, by);
@@ -340,14 +392,24 @@ const Solver = (() => {
     return false;
   }
   // distância até o perigo mais perto (pra escolher os candidatos mais seguros)
-  function folga(r, t, x, y) {
+  function folga(r, t, x, y, vel) {
     const at = r.at, T = Patterns.TIPOS;
     let m = 60;
     for (let i = 0; i < at.n; i++) {
       const o = at.vivos[i], s = o.s;
-      if (o.morto || s.k === T.MOEDA || s.k === T.PLATAFORMA || s.k === T.ORBE || s.k === T.EMISSOR) continue;
+      if (o.morto || s.k === T.MOEDA || s.k === T.PLATAFORMA || s.k === T.ORBE || s.k === T.EMISSOR || s.k === T.ZONA || s.k === T.TELEPORTE) continue;
       const d = at.distancia(o, Math.max(t, s.t0), x, y);    // o que ainda vai ativar também assusta
       if (d < m) m = d;
+    }
+    // zonas PARE/MOVA (ativas ou pra ativar): dentro delas, vale a velocidade certa (ou sair)
+    const Z = CONFIG.perigos.zona;
+    for (let i = 0; i < at.n; i++) {
+      const s = at.vivos[i].s;
+      if (s.k !== T.ZONA || t >= s.tF) continue;
+      const d = Math.max(Math.abs(x - s.x) - s.larg / 2, Math.abs(y - s.y) - s.alt / 2);
+      if (d >= 0) { if (d < m) m = d; continue; }
+      const certo = s.pare ? vel < Z.limiarPare * 0.5 : vel > Z.limiarMova * 2;
+      if (!certo) m = Math.min(m, d);
     }
     return m;
   }
@@ -384,14 +446,18 @@ const Solver = (() => {
         for (const fi of filhos) {
           if (!fi.vivo) continue;
           copiarAlma(fi.a, r.alma); r.modo = fi.modo;
+          r.vel = fi.a.vel || 0; r._px = fi.a.px; r._py = fi.a.py; r._recarga = fi.a.recarga || 0; r._chegou = fi.a.chegou || null; r._chegouEm = fi.a.chegouEm || null;
           if (r.est.modo !== r.modo) r.entrarModo(r.est.modo);
           const e = fi.e;
           const ent = { dx: e.dx || 0, dy: e.dy || 0, local: true, pulo: !!e.pulo, trilho: f === 0 ? (e.trilho || 0) : 0, escudo: e.escudo !== undefined ? e.escudo : -1 };
-          const x0 = r.alma.x, y0 = r.alma.y;
+          let x0 = r.alma.x, y0 = r.alma.y;
           r.mover(dt, ent);
+          r.eventos.length = 0;
+          if (r.depoisDeMover(t, dt)) { x0 = r.alma.x; y0 = r.alma.y; }
           const xm = (x0 + r.alma.x) / 2, ym = (y0 + r.alma.y) / 2;
-          if (colide(r, t - dt / 2, xm, ym, r.alma.escudo) || colide(r, t, r.alma.x, r.alma.y, r.alma.escudo)) { fi.vivo = false; continue; }
+          if (colide(r, t - dt / 2, xm, ym, r.alma.escudo) || colide(r, t, r.alma.x, r.alma.y, r.alma.escudo) || r.zonaViolada(t)) { fi.vivo = false; continue; }
           copiarAlma(r.alma, fi.a); fi.modo = r.modo;
+          fi.a.vel = r.vel; fi.a.px = r._px; fi.a.py = r._py; fi.a.recarga = r._recarga; fi.a.chegou = r._chegou; fi.a.chegouEm = r._chegouEm;
         }
       }
       // poda: um por balde (lugar + velocidade + estado do modo), os mais folgados primeiro
@@ -399,7 +465,7 @@ const Solver = (() => {
       const baldes = new Map();
       for (const fi of filhos) {
         if (!fi.vivo) continue;
-        fi.nota = folga(r, tAgora, fi.a.x, fi.a.y) - 0.01 * Math.hypot(fi.a.x, fi.a.y);
+        fi.nota = folga(r, tAgora, fi.a.x, fi.a.y, fi.a.vel || 0) - 0.01 * Math.hypot(fi.a.x, fi.a.y);
         const k = Math.round(fi.a.x / Bc.balde) + ',' + Math.round(fi.a.y / Bc.balde) + ',' + Math.round((fi.a.vx || 0) / Bc.baldeVel) + ',' +
           Math.round((fi.a.vy || 0) / Bc.baldeVel) + ',' + (fi.a.trilhoAlvo | 0) + ',' + (fi.a.escudo | 0) + ',' + (fi.a.chao ? 1 : 0);
         const ja = baldes.get(k);

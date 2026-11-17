@@ -6,7 +6,7 @@
 // =============================================================================
 
 const Render = (() => {
-  const { BALA, LASER, PAREDE, MURO, ORBE, EMISSOR, MOEDA, PLATAFORMA } = Patterns.TIPOS;
+  const { BALA, LASER, PAREDE, MURO, ORBE, EMISSOR, MOEDA, PLATAFORMA, SERRA, BLOCO, ZONA, TELEPORTE } = Patterns.TIPOS;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const bordaParede = Patterns.bordaParede;
 
@@ -17,6 +17,18 @@ const Render = (() => {
     const vivos = at.vivos, n = at.n;
     // 1) avisos
     avisos(ctx, at, t, batida, op);
+    // 1a) zonas PARE (quadrado laranja listrado, com "pausa") e MOVA (contorno verde tracejado, com setas)
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== ZONA || t < s.t0 || t >= s.tF) continue;
+      desenharZona(ctx, s, t, batida, false);
+    }
+    // 1a') portais de teleporte (dois anéis da mesma cor girando)
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== TELEPORTE || t < s.t0 || t >= s.tF) continue;
+      anelPortal(ctx, s.x, s.y, t, 1); anelPortal(ctx, s.x2, s.y2, t, -1);
+    }
     // 1b) plataformas (modo gravidade): barra firme com a beirada de cima clara
     for (let i = 0; i < n; i++) {
       const o = vivos[i], s = o.s;
@@ -31,6 +43,22 @@ const Render = (() => {
     for (let i = 0; i < n; i++) {
       const o = vivos[i], k = o.s.k;
       if ((k === PAREDE || k === MURO) && t >= o.s.t0) desenharParede(ctx, o, t, hw, hh, at.destaque === o, op);
+    }
+    // 2b) blocos (caindo: perigo; pousados: chão cinza)
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== BLOCO || t < s.tQ || t >= s.tF) continue;
+      const topo = Patterns.topoBloco(s, t), caindo = t < s.t0, x0 = Math.round(s.x - s.larg / 2), y0 = Math.round(topo);
+      ctx.fillStyle = caindo ? PAL.perigoEscuro : PAL.fundo3; ctx.fillRect(x0, y0, Math.round(s.larg), Math.round(s.alt));
+      ctx.fillStyle = caindo ? (at.destaque === o && op.piscaMorte ? PAL.branco : PAL.perigo) : PAL.cinza;
+      ctx.fillRect(x0 + 1, y0 + 1, Math.round(s.larg) - 2, Math.round(s.alt) - 2);
+      ctx.fillStyle = caindo ? PAL.perigoClaro : PAL.cinzaClaro; ctx.fillRect(x0 + 1, y0 + 1, Math.round(s.larg) - 2, 1);
+    }
+    // 2c) serras girando
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== SERRA || t < s.t0 || t >= s.tF) continue;
+      desenharSerra(ctx, o.x, o.y, s.r, t, at.destaque === o && op.piscaMorte);
     }
     // 3) lasers
     for (let i = 0; i < n; i++) {
@@ -148,6 +176,49 @@ const Render = (() => {
   }
   function setasV(ctx, x, y, dir) {
     for (let k = 0; k < 4; k++) ctx.fillRect(Math.round(x - 3 + k), Math.round(y + dir * k), 7 - k * 2, 1);
+  }
+
+  // Serra: disco com dentes girando.
+  function desenharSerra(ctx, x, y, r, t, branca) {
+    const dentes = 8, giro = t * 9;
+    ctx.fillStyle = branca ? PAL.branco : PAL.perigoEscuro;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = branca ? PAL.branco : PAL.perigo;
+    ctx.beginPath(); ctx.arc(x, y, r - 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PAL.perigoClaro;
+    for (let k = 0; k < dentes; k++) {
+      const a = giro + k * Math.PI * 2 / dentes;
+      ctx.fillRect(Math.round(x + Math.cos(a) * r) - 1, Math.round(y + Math.sin(a) * r) - 1, 2, 2);
+    }
+    ctx.fillStyle = PAL.perigoEscuro; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+  }
+  // Zona PARE: quadrado laranja listrado com "pausa"; MOVA: contorno verde tracejado com setas.
+  function desenharZona(ctx, s, t, batida, aviso) {
+    const x0 = Math.round(s.x - s.larg / 2), y0 = Math.round(s.y - s.alt / 2), w = Math.round(s.larg), h = Math.round(s.alt);
+    if (s.pare) {
+      ctx.fillStyle = PAL.laranjaEscuro;
+      if (!aviso) { ctx.globalAlpha *= 0.35; ctx.fillRect(x0, y0, w, h); ctx.globalAlpha /= 0.35; }
+      ctx.fillStyle = PAL.laranja;
+      ctx.fillRect(x0, y0, w, 2); ctx.fillRect(x0, y0 + h - 2, w, 2); ctx.fillRect(x0, y0, 2, h); ctx.fillRect(x0 + w - 2, y0, 2, h);
+      ctx.fillRect(Math.round(s.x) - 4, Math.round(s.y) - 5, 3, 10); ctx.fillRect(Math.round(s.x) + 1, Math.round(s.y) - 5, 3, 10);
+    } else {
+      ctx.fillStyle = PAL.verde;
+      const fase = Math.floor(t * 12) % 6;
+      for (let i = fase; i < w; i += 6) { ctx.fillRect(x0 + i, y0, 3, 1); ctx.fillRect(x0 + w - 1 - i, y0 + h - 1, 3, 1); }
+      for (let i = fase; i < h; i += 6) { ctx.fillRect(x0, y0 + h - 1 - i, 1, 3); ctx.fillRect(x0 + w - 1, y0 + i, 1, 3); }
+      for (const d of [-1, 1]) {
+        const cx = Math.round(s.x + d * 6), cy = Math.round(s.y);
+        for (let k = 0; k < 3; k++) ctx.fillRect(cx + d * k, cy - 2 + k, 1, 5 - k * 2);
+      }
+    }
+  }
+  function anelPortal(ctx, x, y, t, dir) {
+    const R = CONFIG.perigos.portal.raio;
+    for (let k = 0; k < 12; k++) {
+      const a = dir * t * 3 + k * Math.PI / 6;
+      ctx.fillStyle = k % 2 ? PAL.roxo : PAL.almaClara;
+      ctx.fillRect(Math.round(x + Math.cos(a) * R), Math.round(y + Math.sin(a) * R), 2, 2);
+    }
   }
 
   // Desenho do modo da alma (no espaço da caixa, depois da alma). r = Sim.Corrida.
@@ -271,6 +342,34 @@ const Render = (() => {
     const forte = final || pisca;
     const red = op.reduzido;
     switch (s.k) {
+      case SERRA: {
+        // onde a serra nasce e pra onde ela vai
+        if (!forte) break;
+        ctx.globalAlpha = 0.6; desenharSerra(ctx, s.x, s.y, s.r, t, false); ctx.globalAlpha = 1;
+        ctx.fillStyle = PAL.perigoClaro;
+        const vv = Math.hypot(s.vx, s.vy) || 1;
+        for (let k = 1; k <= 4; k++) ctx.fillRect(Math.round(s.x + s.vx / vv * (s.r + k * 5)), Math.round(s.y + s.vy / vv * (s.r + k * 5)), 2, 2);
+        break;
+      }
+      case BLOCO: {
+        // sombra no chão onde o bloco vai cair
+        if (t >= s.tQ) break;
+        ctx.globalAlpha = forte ? 0.35 : 0.18; ctx.fillStyle = PAL.perigo;
+        ctx.fillRect(Math.round(s.x - s.larg / 2), Math.round(s.yFim), Math.round(s.larg), Math.round(s.alt));
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case ZONA: {
+        ctx.globalAlpha = forte ? 0.7 : 0.35;
+        desenharZona(ctx, s, t, 0, true);
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case TELEPORTE: {
+        if (!forte) break;
+        ctx.globalAlpha = 0.5; anelPortal(ctx, s.x, s.y, t, 1); anelPortal(ctx, s.x2, s.y2, t, -1); ctx.globalAlpha = 1;
+        break;
+      }
       case PLATAFORMA: {
         // onde a plataforma vai aparecer: contorno tracejado (não é perigo: cor da alma)
         if (!forte) break;
@@ -457,7 +556,7 @@ const Render = (() => {
     const vertical = s.eixoAlinhado && s.ang === -90;
     const flick = op.frame % 2 === 0;
     ctx.save();
-    if (!s.eixoAlinhado) ctx.rotate(s.ang * Math.PI / 180);
+    if (!s.eixoAlinhado) ctx.rotate((s.giro && o.ang !== undefined ? o.ang : s.ang) * Math.PI / 180);
     ctx.globalAlpha = alpha;
     const faixa = (p, larg, cor) => {
       ctx.fillStyle = cor;

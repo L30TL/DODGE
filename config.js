@@ -69,6 +69,14 @@ const CONFIG = {
     portalAvisoBatidas: 2,  // batidas de aviso antes de trocar de modo (se a fase não disser)
   },
 
+  // ------------------------------------------------------------- perigos -----
+  perigos: {
+    serra: { tam: 16, vel: 110 },          // px, px/s — serra que quica
+    bloco: { vel: 260 },                   // px/s — bloco caindo
+    zona: { limiarPare: 25, limiarMova: 35, suavizar: 0.12 },   // px/s; s (média da velocidade)
+    portal: { raio: 9, recarga: 0.35 },    // px; s sem teleportar de novo
+  },
+
   // ------------------------------------------------------------ ataques ------
   ataques: {
     avisoMinimoS: 0.3,      // s — nenhum aviso (até Insane) é menor que isso, mesmo se a fase pedir
@@ -211,6 +219,8 @@ const CONFIG = {
     passo: 1 / 60,          // s — passo de tempo do solver (em cada passo a alma anda 1 célula da grade)
     margem: 0.5,            // px — o solver considera a hitbox da alma esse tanto maior (conservador)
     passadas: 3,            // provar: até quantas vezes refaz o caminho com as teleguiadas mirando nele
+    antecipaPare: 0.25,     // s — numa zona PARE, a alma já tem que estar parada um pouco antes (a velocidade é suavizada)
+    antecipaMova: 0.15,     // s — numa zona MOVA, já tem que estar andando um pouco antes
     // busca com a física de verdade (modos gravidade, gelo, trilhos, escudo...)
     busca: { quadros: 4, maxCandidatos: 200, balde: 8, baldeVel: 60 },
   },

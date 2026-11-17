@@ -22,7 +22,8 @@
 
 const Patterns = (() => {
   // tipos de spec (números são mais rápidos que strings no loop)
-  const BALA = 1, LASER = 2, PAREDE = 3, MURO = 4, ORBE = 5, EMISSOR = 6, MOEDA = 7, PLATAFORMA = 8;
+  const BALA = 1, LASER = 2, PAREDE = 3, MURO = 4, ORBE = 5, EMISSOR = 6, MOEDA = 7, PLATAFORMA = 8,
+    SERRA = 9, BLOCO = 10, ZONA = 11, TELEPORTE = 12;
   const MODOS = ['livre', 'gravidade', 'trilhos', 'escudo', 'gelo', 'mini'];
 
   // ======================================================== VALIDAÇÃO ======
@@ -37,7 +38,7 @@ const Patterns = (() => {
   const ESQUEMA = {
     chuva: { pos: POS, de: LADOS },
     fogo: { pos: POS, eixo: ['h', 'v'], alternar: 'bool' },
-    laser: { pos: POS, orient: 'orient', larg: NUM(2, 120), dur: NUM(0.05, 64), ate: POS },
+    laser: { pos: POS, orient: 'orient', larg: NUM(2, 120), dur: NUM(0.05, 64), ate: POS, giro: NUM(-720, 720) },
     paredes: { modo: ['buraco'], eixo: ['h', 'v'], de: LADOS, centro: POS, espaco: NUM(8, 400), fechar: NUM(0.05, 16),
       segurar: NUM(0, 64), abrir: NUM(0.05, 16), larg: NUM(2, 80) },
     espiral: { x: NUM(-1, 1), y: NUM(-1, 1), bracos: INT(1, 16), giro: NUM(-1440, 1440), dur: NUM(0.25, 64),
@@ -54,6 +55,14 @@ const Patterns = (() => {
     modo: { modo: MODOS, lado: ['baixo', 'cima'], linhas: INT(3, 5) },
     // plataforma (só tem efeito no modo gravidade: dá pra ficar em cima dela)
     plataforma: { x: NUM(-1, 1), y: NUM(-1, 1), larg: NUM(8, 288), dur: NUM(0.25, 64) },
+    // serra que quica nas paredes da caixa
+    serra: { x: NUM(-1, 1), y: NUM(-1, 1), ang: NUM(-360, 360), dur: NUM(0.25, 64) },
+    // bloco que cai e vira chão (enquanto cai, mata; depois é sólido)
+    bloco: { x: NUM(-1, 1), larg: NUM(8, 200), alt: NUM(8, 120), dur: NUM(0.25, 64) },
+    // zona PARE (morre se se mexer dentro) ou MOVA (morre se parar dentro)
+    zona: { modo: ['pare', 'mova'], x: NUM(-1, 1), y: NUM(-1, 1), larg: NUM(12, 288), alt: NUM(12, 184), dur: NUM(0.25, 64) },
+    // portais de teleporte: entrar num leva pro outro
+    portal: { x: NUM(-1, 1), y: NUM(-1, 1), x2: NUM(-1, 1), y2: NUM(-1, 1), dur: NUM(0.25, 64) },
     espelho: { ativo: 'bool', eixo: ['x', 'y', 'xy'] },
   };
   const DIFICULDADES = ['facil', 'normal', 'dificil', 'dificilimo', 'insano', 'demonio'];
@@ -85,6 +94,7 @@ const Patterns = (() => {
       case 'paredes': return ev.modo === 'buraco' ? n(ev.centro) : 2;
       case 'espiral': return 1 + Math.max(1, Math.round((ev.dur !== undefined ? ev.dur : 4) * (ev.cadencia || 2))) * (ev.bracos || 3);
       case 'teleguiada': return ev.quantidade || 3;
+      case 'serra': case 'bloco': case 'zona': case 'portal': return 1;
       case 'anel': return 1 + (ev.quantidade || 12);
       case 'caixa': case 'girar': case 'escuro': case 'inverter': case 'espelho': case 'modo': return 0;
       default: return 1;
@@ -359,13 +369,15 @@ const Patterns = (() => {
       else { ang = +ev.orient; escala = C.hh; }
       const rad = ang * Math.PI / 180;
       const nx = -Math.sin(rad), ny = Math.cos(rad);
+      const giro = ev.giro ? ev.giro * Math.PI / 180 / C.B : 0;     // rad/s (o laser gira em volta do centro)
+      if (giro && ang === -90) escala = C.hw;
       posicoes.forEach((p, i) => {
         const t0 = C.t(ev.batida + i * (ev.intervalo || 0));
         const p0 = p * escala;
         const p1 = ev.ate !== undefined ? (Array.isArray(ev.ate) ? ev.ate[i] : ev.ate) * escala : p0;
         C.add({ k: LASER, tA: t0 - av, t0, t1: t0 + dur, tF: t0 + dur + CONFIG.ataques.sumicoLaser,
           ang, nx, ny, p0, p1, w: larg, hr: Math.max(1, larg / 2 - CONFIG.ataques.folgaHitbox),
-          eixoAlinhado: ev.orient === undefined || ev.orient === 'v' || ev.orient === 'h',
+          eixoAlinhado: !giro && (ev.orient === undefined || ev.orient === 'v' || ev.orient === 'h'), giro,
           som: 'laser', tSom: t0, tremida: CONFIG.juice.tremidaLaser, flash: CONFIG.juice.flashLaser }, ev, idx);
       });
     },
@@ -476,6 +488,39 @@ const Patterns = (() => {
         C.add({ k: BALA, tA: t0, t0, tF: t0 + tempoSaida(ex, ey, vx, vy, r, C.hw, C.hh),
           x: ex, y: ey, vx, vy, r, hr: Math.max(1, r - CONFIG.ataques.folgaHitbox), av: null }, ev, idx);
       }
+    },
+
+    // { batida, tipo:'serra', x, y, ang, vel, tam, dur, aviso } — serra que anda reto e quica nas paredes
+    serra(ev, C, idx) {
+      const t0 = C.t(ev.batida), tam = ev.tam || CONFIG.perigos.serra.tam, r = tam / 2;
+      const a = (ev.ang !== undefined ? ev.ang : 30) * Math.PI / 180, vel = ev.vel || CONFIG.perigos.serra.vel;
+      C.add({ k: SERRA, tA: t0 - C.aviso(ev), t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 8) * C.B,
+        x: clamp((ev.x || 0) * C.hw, -C.hw + r, C.hw - r), y: clamp((ev.y || 0) * C.hh, -C.hh + r, C.hh - r),
+        vx: Math.cos(a) * vel, vy: Math.sin(a) * vel, r, hr: Math.max(1, r - CONFIG.ataques.folgaHitbox), Lx: C.hw - r, Ly: C.hh - r,
+        som: 'laser', tSom: t0 }, ev, idx);
+    },
+
+    // { batida, tipo:'bloco', x, larg, alt, vel, dur, aviso } — cai do alto (na batida chega no chão)
+    bloco(ev, C, idx) {
+      const t0 = C.t(ev.batida), larg = ev.larg || 40, alt = ev.alt || 24, vel = ev.vel || CONFIG.perigos.bloco.vel;
+      const yFim = C.hh - alt, y0 = -C.hh - alt, tQueda = (yFim - y0) / vel;   // y = topo do bloco
+      C.add({ k: BLOCO, tA: t0 - tQueda - C.aviso(ev), tQ: t0 - tQueda, t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 8) * C.B,
+        x: clamp((ev.x || 0) * C.hw, -C.hw + larg / 2, C.hw - larg / 2), larg, alt, y0, yFim, vel,
+        som: 'parede', tSom: t0, tremida: CONFIG.juice.tremidaParede }, ev, idx);
+    },
+
+    // { batida, tipo:'zona', modo:'pare'|'mova', x, y, larg, alt, dur, aviso }
+    zona(ev, C, idx) {
+      const t0 = C.t(ev.batida);
+      C.add({ k: ZONA, tA: t0 - C.aviso(ev), t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 4) * C.B, pare: ev.modo !== 'mova',
+        x: (ev.x || 0) * C.hw, y: (ev.y || 0) * C.hh, larg: ev.larg || 80, alt: ev.alt || 60 }, ev, idx);
+    },
+
+    // { batida, tipo:'portal', x, y, x2, y2, dur, aviso } — par de portais (vai e volta)
+    portal(ev, C, idx) {
+      const t0 = C.t(ev.batida);
+      C.add({ k: TELEPORTE, tA: t0 - C.aviso(ev), t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 8) * C.B,
+        x: (ev.x !== undefined ? ev.x : -0.6) * C.hw, y: (ev.y || 0) * C.hh, x2: (ev.x2 !== undefined ? ev.x2 : 0.6) * C.hw, y2: (ev.y2 || 0) * C.hh }, ev, idx);
     },
 
     // { batida, tipo:'plataforma', x, y, larg, dur, aviso } — chão extra no modo gravidade (y = em cima dela)
@@ -634,8 +679,11 @@ const Patterns = (() => {
         }
         case PAREDE: o.e = bordaParede(s, t); break;
         case MURO: o.m = s.m0 + s.dir * s.vel * Math.max(0, t - s.t0); break;
+        case SERRA: o.x = posSerra(s.x, s.vx, s.Lx, t - s.t0); o.y = posSerra(s.y, s.vy, s.Ly, t - s.t0); break;
+        case BLOCO: o.y = topoBloco(s, t); break;
         default: break;
       }
+      if (s.k === LASER && s.giro) o.ang = s.ang + s.giro * (clamp(t, s.t0, s.t1) - s.t0) * 180 / Math.PI;
     }
 
     // Testa colisão da alma (px, py) no tempo t. Raspões e moedas vão pras listas.
@@ -645,7 +693,7 @@ const Patterns = (() => {
       for (let i = 0; i < this.n; i++) {
         const o = this.vivos[i];
         const s = o.s;
-        if (o.morto || s.k === PLATAFORMA) continue;            // bloqueado pelo escudo / plataforma não mata
+        if (o.morto || s.k === PLATAFORMA || s.k === ZONA || s.k === TELEPORTE) continue;   // não matam por encostar
         if (s.k === MOEDA) {
           if (!o.pego && t >= s.t0) {
             const dx = px - s.x, dy = py - s.y;
@@ -696,7 +744,21 @@ const Patterns = (() => {
         case LASER: {
           if (t < s.t0 || t >= s.t1) return Infinity;
           const p = s.p0 + (s.p1 - s.p0) * (t - s.t0) / (s.t1 - s.t0);
+          if (s.giro) {
+            const a = s.ang * Math.PI / 180 + s.giro * (t - s.t0);
+            return Math.abs(px * -Math.sin(a) + py * Math.cos(a) - p) - s.hr;
+          }
           return Math.abs(px * s.nx + py * s.ny - p) - s.hr;
+        }
+        case SERRA: {
+          if (t < s.t0 || t >= s.tF) return Infinity;
+          return Math.hypot(px - posSerra(s.x, s.vx, s.Lx, t - s.t0), py - posSerra(s.y, s.vy, s.Ly, t - s.t0)) - s.hr;
+        }
+        case BLOCO: {
+          // só mata caindo (depois de pousar, é chão: a simulação empurra a alma pra fora)
+          if (t < s.tQ || t >= s.t0) return Infinity;
+          const topo = topoBloco(s, t);
+          return distRet(Math.abs(px - s.x) - s.larg / 2, Math.abs(py - (topo + s.alt / 2)) - s.alt / 2) + CONFIG.ataques.folgaHitbox;
         }
         case PAREDE: {
           if (t < s.t0 || t >= s.tF) return Infinity;
@@ -722,6 +784,16 @@ const Patterns = (() => {
   }
 
   // Distância com sinal a um retângulo, dadas as distâncias por eixo (negativo = dentro).
+  // Posição de quem anda reto e quica entre -L e L (onda triangular: sem acumular erro).
+  function posSerra(p0, v, L, tt) {
+    if (L <= 0) return 0;
+    const u = p0 + v * tt + L, per = 4 * L;
+    const m = ((u % per) + per) % per;
+    return m < 2 * L ? m - L : 3 * L - m;
+  }
+  // Topo do bloco no tempo t (caindo até pousar em yFim).
+  function topoBloco(s, t) { return t >= s.t0 ? s.yFim : t <= s.tQ ? s.y0 : s.y0 + (t - s.tQ) * s.vel; }
+
   function distRet(dx, dy) {
     if (dx <= 0 && dy <= 0) return Math.max(dx, dy);
     return Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
@@ -736,6 +808,6 @@ const Patterns = (() => {
     return s.recolhida;
   }
 
-  return { compilar, validar, Ataques, GERADORES, ESQUEMA, COMUNS, DIFICULDADES, MODIFICADORES, MODOS, TIPOS: { BALA, LASER, PAREDE, MURO, ORBE, EMISSOR, MOEDA, PLATAFORMA },
+  return { compilar, validar, Ataques, GERADORES, ESQUEMA, COMUNS, DIFICULDADES, MODIFICADORES, MODOS, TIPOS: { BALA, LASER, PAREDE, MURO, ORBE, EMISSOR, MOEDA, PLATAFORMA, SERRA, BLOCO, ZONA, TELEPORTE }, posSerra, topoBloco,
     bordaParede, estadoCaixa, espelhar };
 })();
