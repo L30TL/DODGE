@@ -117,3 +117,17 @@ test('lixeira: apagar e trazer de volta; duplicar cria uma fase nova e não veri
   for (let i = 0; i < 15; i++) C.apagar(C.nova(op).id);
   assert.ok(C.dados.lixeira.length <= 10);
 });
+
+test('salvar sem fase nenhuma não quebra nem grava lixo (B29)', () => {
+  const C = mundo();
+  C.nova(op);
+  const antes = C.lista().length;
+  assert.strictEqual(C.salvar(null, true), null);
+  assert.strictEqual(C.salvar(undefined), null);
+  assert.strictEqual(C.lista().length, antes);
+});
+
+test('as músicas novas do Mundo 1 podem ser usadas numa fase criada', () => {
+  const C = mundo();
+  for (const m of ['faisca', 'mare', 'guardiao']) assert.strictEqual(C.nova(Object.assign({}, op, { musica: m })).musica, m);
+});

@@ -16,6 +16,7 @@
 
 const Sound = (() => {
   let ctx = null;
+  const silencios = new Set();  // quem pediu silêncio (anúncio, botão do portal): o volume geral fica em 0
   let mestre, compressor, volMusica, volEfeitos, portao;
   let vozes = null, vibrato = null, eco = null;
   const paramsMusica = [];   // todos os parâmetros automatizados pela música (pra cancelar no restart)
@@ -236,6 +237,161 @@ const Sound = (() => {
     },
 
     // --------------------------------------------------------------------- menu
+    // ---------------------------------------------------------------------
+    // FAÍSCA — 110 BPM, Lá menor. Veio do experimento neon ("First Pulse"), no formato chiptune.
+    faisca: {
+      nome: 'Faísca', bpm: 110,
+      timbre: { lider: { duty: 0.25, vol: 0.2, vibrato: 12, eco: 0.3 }, harmonia: { duty: 0.125, vol: 0.11 },
+        baixo: { vol: 0.24 }, bateria: { vol: 0.8 } },
+      secoes: [
+        { nome: 'intro', compassos: 4, energia: 0.2, harmVol: 2.4, acordes: 'Am F C G', harmonia: 'arp8',
+          baixo: '- - raiz raiz', bateria: '- - leve leve' },
+        { nome: 'sobe', compassos: 4, energia: 0.5, acordes: 'Am F C G', harmonia: 'arp16',
+          baixo: 'pulso', bateria: 'quatro*3 rufo', lider: 'b1 b2 b3 b4' },
+        { nome: 'refrao', compassos: 8, energia: 0.95, acordes: 'Am F C G Am F C E', harmonia: 'arp16',
+          baixo: 'oitava', bateria: 'dropA drop*6 virada', lider: 'h1 h2 h3 h4 h1 h6 h7 h8' },
+        { nome: 'ponte', compassos: 4, energia: 0.3, acordes: 'F G Em Am', harmonia: 'pad',
+          baixo: 'raiz', bateria: 'meia meia meia rufo', lider: 'p1 p2 p3 p4' },
+        { nome: 'final', compassos: 8, energia: 1, acordes: 'Am F C G Am F C E', harmonia: 'arp16',
+          baixo: 'oitava*6 oitava16 oitava16', bateria: 'dropA drop*6 virada', lider: 'h1 h2 h3 h4 h1 h6 h7 h8' },
+        { nome: 'fim', compassos: 2, energia: 0.05, harmVol: 1.6, acordes: 'Am Am', harmonia: 'pad -',
+          baixo: 'fim -', bateria: 'fim -', lider: 'f1 -' },
+      ],
+      melodias: {
+        b1: 'A4 . . . . . . . . . . . E4 . . .',
+        b2: 'F4 . . . . . . . . . . . C5 . . .',
+        b3: 'E4 . . . . . . . . . . . G4 . . .',
+        b4: 'D5 . . . . . . . B4 . . . D5 . . .',
+        h1: 'E5 . . A5 . . G5 . E5 . . C5 . D5 E5 .',
+        h2: 'F5 . . A5 . . G5 . F5 . . C5 . . A4 .',
+        h3: 'G5 . . E5 . . G5 . C6 . . B5 . G5 E5 .',
+        h4: 'D5 . . G5 . . B5 . A5 . . G5 . . . .',
+        h6: 'F5 . . A5 . . C6 . A5 . . F5 . G5 A5 .',
+        h7: 'G5 . . E5 . . C5 . E5 . . G5 . C6 . .',
+        h8: 'G#5 . . B5 . . E6 . D6 . . B5 . G#5 . .',
+        p1: 'A5 . . . . . . . C6 . . . . . . .',
+        p2: 'B5 . . . . . . . D6 . . . . . . .',
+        p3: 'B5 . . . . . . . G5 . . . . . . .',
+        p4: 'A5 . . . . . . . E5 . . . - . . .',
+        f1: 'A5 . . . . . . . . . . . . . . -',
+      },
+      baterias: {
+        leve: 'h . . . h . . . h . . . h . . .',
+        quatro: 'k . h . k . h . k . h . k . h .',
+        rufo: 's . s . s . s . s s s s s s s s',
+        dropA: 'x . h . ks . o . k . h . ks . o .',
+        drop: 'k . h . ks . o . k . h . ks . o .',
+        virada: 'k . h . ks . h . s . s . s s s s',
+        meia: 'k . . . h . . . s . . . h . . .',
+        fim: 'x . . . . . . . . . . . . . . .',
+      },
+    },
+
+    // ---------------------------------------------------------------------
+    // MARÉ — 100 BPM, Fá maior. Calma (fase de respiro): a caixa sobe e desce como a maré.
+    mare: {
+      nome: 'Maré', bpm: 100,
+      timbre: { lider: { duty: 0.5, vol: 0.15, vibrato: 10, eco: 0.4 }, harmonia: { duty: 0.125, vol: 0.11 },
+        baixo: { vol: 0.22 }, bateria: { vol: 0.6 } },
+      secoes: [
+        { nome: 'intro', compassos: 4, energia: 0.15, harmVol: 2.4, acordes: 'F C Dm Bb', harmonia: 'arp8',
+          baixo: 'raiz', bateria: '- - leve leve' },
+        { nome: 'verso', compassos: 8, energia: 0.4, acordes: 'F C Dm Bb F C Bb C', harmonia: 'arp8',
+          baixo: 'raiz', bateria: 'onda*7 viradaLeve', lider: 'v1 v2 v3 v4 v1 v2 v5 v6' },
+        { nome: 'refrao', compassos: 8, energia: 0.7, acordes: 'Dm Bb F C Dm Bb C C', harmonia: 'arp16',
+          baixo: 'oitava', bateria: 'mareA mare*6 viradaLeve', lider: 'r1 r2 r3 r4 r1 r2 r5 r6' },
+        { nome: 'ponte', compassos: 4, energia: 0.2, acordes: 'Gm C F F', harmonia: 'pad',
+          baixo: 'raiz', bateria: 'meia meia meia viradaLeve', lider: 'p1 p2 p3 p4' },
+        { nome: 'final', compassos: 4, energia: 0.85, acordes: 'Dm Bb C C', harmonia: 'arp16',
+          baixo: 'oitava', bateria: 'mareA mare mare viradaLeve', lider: 'r1 r2 r5 r7' },
+        { nome: 'fim', compassos: 2, energia: 0.05, harmVol: 1.6, acordes: 'F F', harmonia: 'pad -',
+          baixo: 'fim -', bateria: 'fim -', lider: 'f1 -' },
+      ],
+      melodias: {
+        v1: 'A4 . . . C5 . . . F5 . . . E5 . C5 .',
+        v2: 'E5 . . . . . . . D5 . C5 . G4 . . .',
+        v3: 'F5 . . . A5 . . . G5 . F5 . E5 . D5 .',
+        v4: 'D5 . . . . . . . - . . . F4 . A4 .',
+        v5: 'D5 . . . F5 . . . Bb5 . . . A5 . F5 .',
+        v6: 'G5 . . . . . . . E5 . . . C5 . . .',
+        r1: 'A5 . . . . . . . D6 . . . C6 . A5 .',
+        r2: 'Bb5 . . . . . . . F5 . . . D5 . F5 .',
+        r3: 'A5 . . . C6 . . . F6 . . . E6 . C6 .',
+        r4: 'G5 . . . . . . . E5 . . . - . . .',
+        r5: 'E6 . . . D6 . . . C6 . . . G5 . . .',
+        r6: 'G5 . . . . . . . . . . . - . . .',
+        r7: 'E5 . . . G5 . . . C6 . . . E6 . . .',
+        p1: 'Bb5 . . . . . . . D6 . . . . . . .',
+        p2: 'C6 . . . . . . . E5 . . . . . . .',
+        p3: 'F5 . . . . . . . A5 . . . . . . .',
+        p4: 'C6 . . . . . . . - . . . . . . .',
+        f1: 'F5 . . . . . . . . . . . . . . -',
+      },
+      baterias: {
+        leve: 'h . . . h . . . h . . . h . . .',
+        onda: 'k . h . s . h . k . h . s . h .',
+        mareA: 'x . h . s . h k . k h . s . h .',
+        mare: 'k . h . s . h k . k h . s . h .',
+        viradaLeve: 'k . h . s . h . s . s . s . s s',
+        meia: 'k . . . h . . . s . . . h . . .',
+        fim: 'x . . . . . . . . . . . . . . .',
+      },
+    },
+
+    // ---------------------------------------------------------------------
+    // GUARDIÃO — 150 BPM, Mi menor. A luta contra o chefe do Mundo 1 (veio do "Overclock" do neon).
+    guardiao: {
+      nome: 'Guardião', bpm: 150,
+      timbre: { lider: { duty: 0.25, vol: 0.19, vibrato: 16, eco: 0.26 }, harmonia: { duty: 0.125, vol: 0.11 },
+        baixo: { vol: 0.26 }, bateria: { vol: 0.85 } },
+      secoes: [
+        { nome: 'intro', compassos: 4, energia: 0.3, harmVol: 2.2, acordes: 'Em C D B', harmonia: 'arp16',
+          baixo: '- - pulso pulso', bateria: '- - pulso pulso' },
+        { nome: 'sobe', compassos: 4, energia: 0.6, acordes: 'Em C D B', harmonia: 'arp16',
+          baixo: 'oitava16', bateria: 'quatro quatro rufo8 rufo' },
+        { nome: 'refrao', compassos: 12, energia: 0.95, acordes: 'Em C D B Em C D B Em C D B', harmonia: 'stab',
+          baixo: 'galope', bateria: 'dnbA dnb*10 virada', lider: 'o1 o2 o3 o4 o5 o6 o7 o8 o1 o2 o3 o4' },
+        { nome: 'quebra', compassos: 4, energia: 0.35, acordes: 'C D Em Em', harmonia: 'arp8',
+          baixo: 'raiz', bateria: 'meia meia meia rufo', lider: 'q1 q2 q3 q4' },
+        { nome: 'sobe', compassos: 4, energia: 0.75, acordes: 'C D B B', harmonia: 'arp16',
+          baixo: 'oitava16', bateria: 'quatro quatro rufo8 rufo' },
+        { nome: 'final', compassos: 16, energia: 1, acordes: 'Em C D B Em C D B Em C D B Em C D B', harmonia: 'arp16',
+          baixo: 'oitava16', bateria: 'duploA duplo*14 virada',
+          lider: 'o1 o2 o3 o4 o5 o6 o7 o8 o1 o2 o3 o4 o5 o6 o7 o9' },
+        { nome: 'fim', compassos: 2, energia: 0.05, harmVol: 1.6, acordes: 'Em Em', harmonia: 'pad -',
+          baixo: 'fim -', bateria: 'fim -', lider: 'f1 -' },
+      ],
+      melodias: {
+        o1: 'E5 . G5 . B5 . E6 . D6 . B5 . G5 . A5 B5',
+        o2: 'C6 . . . G5 . . . E5 . G5 . C6 . B5 .',
+        o3: 'D6 . . . A5 . . . F#5 . A5 . D6 . E6 .',
+        o4: 'D#6 . . . B5 . . . F#5 . . . B5 . . .',
+        o5: 'E6 . E6 . D6 . B5 . E6 . E6 . G6 . F#6 .',
+        o6: 'E6 . . . C6 . . . G5 . . . C6 . D6 .',
+        o7: 'F#6 . . . D6 . . . A5 . . . D6 . E6 .',
+        o8: 'F#6 . . . . . . . D#6 . . . B5 . . .',
+        o9: 'B5 . D#6 . F#6 . B6 . A6 . F#6 . D#6 . B5 .',
+        q1: 'G5 . . . . . . . E5 . . . . . . .',
+        q2: 'A5 . . . . . . . F#5 . . . . . . .',
+        q3: 'B5 . . . . . . . . . . . . . . .',
+        q4: '- . . . . . . . E5 . G5 . B5 . D6 .',
+        f1: 'E6 . . . . . . . . . . . . . . -',
+      },
+      baterias: {
+        pulso: 'k . . . k . . . k . . . k . . .',
+        quatro: 'k . h . k . h . k . h . k . h .',
+        rufo8: 'k . s . s . s . s . s . s . s .',
+        rufo: 's s s s s s s s s s s s s s s s',
+        dnbA: 'x . h . s . h k . k h . s . h .',
+        dnb: 'k . h . s . h k . k h . s . h .',
+        virada: 'k . h . s . h . s . s . s s s s',
+        meia: 'k . . . h . . . s . . . h . . .',
+        duploA: 'x h h h s h h k k h h h s h k h',
+        duplo: 'k h h h s h h k k h h h s h k h',
+        fim: 'x . . . . . . . . . . . . . . .',
+      },
+    },
+
     menu: {
       nome: 'Menu', bpm: 92, loop: true,
       timbre: { lider: { duty: 0.5, vol: 0.1, vibrato: 10, eco: 0.35 }, harmonia: { duty: 0.125, vol: 0.1 },
@@ -414,7 +570,7 @@ const Sound = (() => {
     compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -8; compressor.knee.value = 8; compressor.ratio.value = 4;
     compressor.attack.value = 0.003; compressor.release.value = 0.15;
-    mestre = ctx.createGain(); mestre.gain.value = 0.9;
+    mestre = ctx.createGain(); mestre.gain.value = silencios.size ? 0 : CONFIG.audio.volumeGeral;
     compressor.connect(mestre); mestre.connect(ctx.destination);
     volMusica = ctx.createGain(); volMusica.connect(compressor);
     volEfeitos = ctx.createGain(); volEfeitos.connect(compressor);
@@ -654,6 +810,13 @@ const Sound = (() => {
     },
 
     info(id) { return compilar(id); },
+
+    // Silêncio pedido de fora (anúncio do portal, botão de mudo do portal). Cada motivo liga/desliga
+    // o seu; o som só volta quando nenhum pede mais. Não para a música nem mexe no relógio.
+    silenciar(on, motivo) {
+      if (on) silencios.add(motivo || 'geral'); else silencios.delete(motivo || 'geral');
+      if (ctx && mestre) mestre.gain.setTargetAtTime(silencios.size ? 0 : CONFIG.audio.volumeGeral, ctx.currentTime, 0.02);
+    },
 
     // Toca uma música a partir de `desde` segundos. Retorna a âncora (tempo do ctx do início).
     tocar(id, op) {

@@ -4,7 +4,7 @@ Jogo arcade 2D de navegador: uma alma presa numa caixa desvia de ataques que cae
 
 ## Fase atual
 - **Fase 1** (núcleo): completa e no ar em https://l30tl.github.io/DODGE/ (GitHub Pages, branch `main`).
-- **OVERHAUL** (veja `DESIGN.md › OVERHAUL`): Etapa 0 (auditoria) concluída e aprovada. **Sessão 1 (fundação) concluída em 17/11/2026** (versão 0.2.0-dev): simulação pura, render separado, save v2, captura de erros, validador, 24 testes, bugs B01–B17, B19, B20 corrigidos (B18 fica pra Etapa 5). **Sessão 2 (editor) concluída em 17/11/2026** (0.3.0-dev): modificadores da caixa (encolher, girar, escurecer, inverter, espelho) no motor, editor completo (linha do tempo com a música, ímã, paleta, inspetor, prévia, tocar, testar daqui, desfazer, salvamento automático), Minhas Fases, B21. **Sessão 3 concluída** (0.4.0-dev): verificar vencendo do começo + solver, código curto de compartilhar e importar, filtro de palavrão, jogar fases criadas, B22. **Sessão 4 concluída** (0.5.0-dev): moedas comuns, guarda-roupa/loja/coleção, avatar em 7 camadas, 16 conquistas, missões diárias/semanais, save v3. **Sessão 5 concluída** (0.6.0-dev): treino com checkpoints, modo infinito, inglês, Demons travados por estrelas, perfil (nick, efeitos, emblemas, molduras), save v4, B23–B24. **Sessão 6 concluída** (0.7.0-dev): solver novo (1/60 s, passo inteiro seguro, prova construtiva — as 3 fases oficiais PROVADAS), 500 restarts, infinito 30 min, fuzzing do editor, macaco no navegador, sondas sem internet/armazenamento cheio, painel F3, B25–B26. **ETAPA 1 COMPLETA e no ar** (merge no `main`: PR #2). **Sessão 7 concluída** (0.8.0-dev): modos da alma (gravidade + plataformas, trilhos, escudo, gelo, mini) por portais, controles de teclado e toque, busca com a física de verdade no solver, B27. **Sessão 8 concluída** (0.9.0-dev): laser que gira, serra, bloco que vira chão, zonas PARE/MOVA, teleporte, labirinto vivo, caixa que anda e vira círculo/triângulo, câmera (zoom, tremida, cores invertidas), chefes com 3 fases, mapa musical (espalhar nas notas; caixa pulsando no bumbo/caixa reais), áudio com mais acabamento, B28. **ETAPA 2 COMPLETA e no `main`** (PR #3, junto com o experimento neon). **Experimento neon (01/12/2026):** a pedido do usuário foi feito um DODGE neon num `index.html` único; ele jogou e **preferiu o clássico** ("deixa o pixel art de antes, vamos voltar ao original"). O neon ficou arquivado em `neon/` (jogável em `/DODGE/neon/`, save próprio `dodge.neon.v1`); dá pra reaproveitar ideias dele (solver por seção, dash, músicas). **Agora (Sessão 9):** polimento geral, revisão do level design, editor melhor, Mundo 1 "Caixa" com muito mais fases e pronto pra publicar no **CrazyGames** — **parar pra o usuário jogar e aprovar o Mundo 1**. Histórico em `CHANGELOG.md`, bugs em `BUGS.md`.
+- **OVERHAUL** (veja `DESIGN.md › OVERHAUL`): Etapa 0 (auditoria) concluída e aprovada. **Sessão 1 (fundação) concluída em 17/11/2026** (versão 0.2.0-dev): simulação pura, render separado, save v2, captura de erros, validador, 24 testes, bugs B01–B17, B19, B20 corrigidos (B18 fica pra Etapa 5). **Sessão 2 (editor) concluída em 17/11/2026** (0.3.0-dev): modificadores da caixa (encolher, girar, escurecer, inverter, espelho) no motor, editor completo (linha do tempo com a música, ímã, paleta, inspetor, prévia, tocar, testar daqui, desfazer, salvamento automático), Minhas Fases, B21. **Sessão 3 concluída** (0.4.0-dev): verificar vencendo do começo + solver, código curto de compartilhar e importar, filtro de palavrão, jogar fases criadas, B22. **Sessão 4 concluída** (0.5.0-dev): moedas comuns, guarda-roupa/loja/coleção, avatar em 7 camadas, 16 conquistas, missões diárias/semanais, save v3. **Sessão 5 concluída** (0.6.0-dev): treino com checkpoints, modo infinito, inglês, Demons travados por estrelas, perfil (nick, efeitos, emblemas, molduras), save v4, B23–B24. **Sessão 6 concluída** (0.7.0-dev): solver novo (1/60 s, passo inteiro seguro, prova construtiva — as 3 fases oficiais PROVADAS), 500 restarts, infinito 30 min, fuzzing do editor, macaco no navegador, sondas sem internet/armazenamento cheio, painel F3, B25–B26. **ETAPA 1 COMPLETA e no ar** (merge no `main`: PR #2). **Sessão 7 concluída** (0.8.0-dev): modos da alma (gravidade + plataformas, trilhos, escudo, gelo, mini) por portais, controles de teclado e toque, busca com a física de verdade no solver, B27. **Sessão 8 concluída** (0.9.0-dev): laser que gira, serra, bloco que vira chão, zonas PARE/MOVA, teleporte, labirinto vivo, caixa que anda e vira círculo/triângulo, câmera (zoom, tremida, cores invertidas), chefes com 3 fases, mapa musical (espalhar nas notas; caixa pulsando no bumbo/caixa reais), áudio com mais acabamento, B28. **ETAPA 2 COMPLETA e no `main`** (PR #3, junto com o experimento neon). **Experimento neon (01/12/2026):** a pedido do usuário foi feito um DODGE neon num `index.html` único; ele jogou e **preferiu o clássico** ("deixa o pixel art de antes, vamos voltar ao original"). O neon ficou arquivado em `neon/` (jogável em `/DODGE/neon/`, save próprio `dodge.neon.v1`); dá pra reaproveitar ideias dele (solver por seção, dash, músicas). **Sessão 9 concluída** (0.10.0-dev, 01/12/2026): polimento (tela cheia no celular, toque com folga, transição de tela), **Mundo 1 "Caixa" com 6 fases** (Despertar, Faísca, Correnteza, Maré, Prensa e o chefe Guardião — 3 refeitas com os mesmos ids + 3 novas), 3 músicas novas (Faísca, Maré, Guardião), ataques nascendo das notas da música, verificador de moedas no solver (`Solver.moedas`), conquista MUNDO 1 COMPLETO, editor mais fácil de achar, **pronto pro CrazyGames** (`plataforma.js`, só liga no portal), B29. **PARADO: esperando o usuário jogar e aprovar o Mundo 1** antes do Mundo 2 "Gravidade" (Sessão 10). Histórico em `CHANGELOG.md`, bugs em `BUGS.md`.
 
 ## Plano do overhaul por sessão
 Ordem combinada: o que falta do roadmap original entra antes das etapas novas; a fundação da Etapa 1 vem primeiro porque o editor, o solver e os testes dependem dela.
@@ -33,7 +33,8 @@ HTML5 Canvas + JavaScript puro, sem frameworks e sem build. Scripts clássicos c
 | Arquivo | Global | Papel |
 |---|---|---|
 | `erros.js` | `Erros` | Captura global de erros (carrega primeiro): aviso discreto + registro copiável |
-| `config.js` | `CONFIG` | Todos os números de ajuste, comentados (inclui `limites`, `sim`, `render`, `save`) |
+| `config.js` | `CONFIG` | Todos os números de ajuste, comentados (inclui `limites`, `sim`, `render`, `save`, `plataforma`) |
+| `plataforma.js` | `Plataforma` | Ponte com o CrazyGames (SDK v3): só liga hospedado no portal ou com `?crazygames=1`; carregando/jogando/vitória, anúncio só na volta pro menu, som mudo no anúncio |
 | `criadas.js` | `Criadas` | Fases criadas no editor (`dodge.criadas`): versão/migrações, backup, corrompido, mescla entre abas, lixeira |
 | `filtro.js` | `Filtro` | PURO: filtro de palavrão (nomes) |
 | `codigo.js` | `Codigo` | PURO: código curto de compartilhar fase (`DG1Z.…`), gerar e ler com todas as proteções |
@@ -48,13 +49,14 @@ HTML5 Canvas + JavaScript puro, sem frameworks e sem build. Scripts clássicos c
 | `infinito.js` | `Infinito` | PURO: gerador do modo infinito (um segmento por volta da música, por semente) |
 | `sim.js` | `Sim` | PURO: `Sim.Corrida` = uma tentativa (movimento e física dos 6 modos da alma, sub-passos, raspão, escudo, moedas, morte, vitória). Jogo, bots e testes usam a mesma |
 | `render.js` | `Render` | Desenho dos ataques (avisos, balas — em camada de pixels quando são muitas —, lasers, paredes, serras, blocos, zonas, portais, labirinto, moedas, hitboxes) e da forma da caixa |
-| `levels.js` | `Levels` | Fases como dados `{ id, nome, autor, dificuldade, musica, bpm, duracaoBatidas, eventos }` |
+| `levels.js` | `Levels` | Fases como dados `{ id, nome, autor, dificuldade, musica, bpm, duracaoBatidas, eventos }`, em mundos (`MUNDOS`: 5 fases + chefe; `numero(id)` = "1-3"); ajudantes que montam a coreografia a partir das notas da música |
 | `game.js` | `Game` | Loop, navegação, tela de jogo: lê o tempo do áudio, passa a entrada pra `Sim.Corrida` e transforma os eventos em som/partículas/save; câmera (zoom, tremida, cores), caixa andando, chefes, pulso nas notas da música |
 | `solver.js` | `Solver` | PURO: alcançabilidade a 1/60 s (vencível, aperto, curva), caminho e prova construtiva (`provar`); pros modos com física própria, busca em feixe com a física de verdade (`Busca`); tudo pode rodar aos poucos (`avancar(ms)`) |
 | `debug.js` | `Debug` | Painel de debug (F3 a qualquer hora, ou `?debug=1`), bot, assistir o solver (S), mapa de mortes |
 | `editor.js` | `Editor`, telas `editor` e `criadas` | Núcleo puro (campos do inspetor, ímã, compilação pra linha do tempo, desfazer) + telas do editor e de Minhas Fases |
 | `profile.js` | telas `visual`, `missoes` | Guarda-roupa + loja + coleção; missões e conquistas (Dodge ID na Fase 4) |
-| `tools/verificar-fases.js` | — | CLI Node: prova que as fases são vencíveis + bots |
+| `tools/verificar-fases.js` | — | CLI Node: prova que as fases são vencíveis (e as moedas pegáveis) + bots |
+| `tools/empacotar.py` | — | Gera `dist/dodge-<versão>.zip` (index.html + scripts) pra subir num portal |
 | `tests/*.test.js` | — | Testes `node --test` (padrões, simulação, modificadores, save, criadas, editor, textos); `tests/carregar.js` carrega os scripts no Node |
 | `tools/navegador/*.js` | — | Testes no navegador (Playwright): regressão dos bugs, mouse, estresse, erros |
 | `neon/` | — | Experimento DODGE neon (01/12/2026), arquivado: `index.html` único, testes e ferramentas próprios |
@@ -68,8 +70,8 @@ Abrir http://localhost:8000. Debug: http://localhost:8000/?debug=1
 
 Testes (precisa de Node; nenhuma biblioteca):
 ```bash
-node --test tests/*.test.js              # 85 testes, ~2 min (o neon arquivado tem os dele: node --test neon/tests/*.test.js)
-node tools/verificar-fases.js            # prova que as fases são vencíveis + bots
+node --test tests/*.test.js              # 89 testes, ~1 min (o neon arquivado tem os dele: node --test neon/tests/*.test.js)
+node tools/verificar-fases.js            # prova que as fases são vencíveis, que as moedas dão pra pegar + bots
 DETALHE=1 node tools/verificar-fases.js prensa
 node tools/navegador/regressao.js        # com o servidor ligado; precisa do Playwright
 node tools/navegador/editor.js           # o editor de ponta a ponta (criar, editar, desfazer, tocar, testar)
@@ -80,7 +82,9 @@ node tools/navegador/sessao5.js          # treino (checkpoints), perfil, modo in
 node tools/navegador/macaco.js 60        # toques/teclas/roda aleatórios em todas as telas
 node tools/navegador/modos.js            # cada modo da alma com teclado e toque
 node tools/navegador/camera.js           # caixa andando/círculo/triângulo, zoom, cores, chefe, labirinto (fotos)
+node tools/navegador/plataforma.js       # ponte com o CrazyGames (SDK falso): eventos, anúncio, som mudo
 node tools/estresse-infinito.js 30       # modo infinito 30 min de jogo na simulação (Node)
+python3 tools/empacotar.py               # dist/dodge-<versão>.zip: só o que o navegador precisa (pra subir no CrazyGames)
 ```
 
 ## Regras de trabalho

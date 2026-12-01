@@ -174,7 +174,7 @@ const Debug = (() => {
           for (let i = 0; i < at.n; i++) {
             const o = at.vivos[i];
             if (o.s.k === Patterns.TIPOS.MOEDA || o.s.tA > tt - atraso) continue;
-            let d = at.distancia(o, tt + h, px, py);
+            let d = o.s.balas ? balasFuturas(o.s.balas, tt + h, px, py) : at.distancia(o, tt + h, px, py);
             if (espelho) { Patterns.espelhar(espelho, px, py, q); d = Math.min(d, at.distancia(o, tt + h, q.x, q.y)); }
             d -= CONFIG.alma.raioHitbox + exige;
             if (h <= 0.25 && d < 0) d *= 4;
@@ -192,6 +192,19 @@ const Debug = (() => {
       }
     }
     return melhor;
+  }
+
+  // Anel e espiral: o jogador vê a bolinha/o emissor e já sabe pra onde as balas vão.
+  // Distância até as balas que ainda vão nascer (movimento reto), no instante T.
+  function balasFuturas(balas, T, px, py) {
+    let d = Infinity;
+    for (let k = 0; k < balas.length; k++) {
+      const b = balas[k];
+      if (T < b.t0 || T > b.tF) continue;
+      const u = T - b.t0, e = Math.hypot(px - b.x - b.vx * u, py - b.y - b.vy * u) - b.hr;
+      if (e < d) d = e;
+    }
+    return d;
   }
 
   D._bot = (alma, at, tt, lim, atraso, espelho) => bot(alma, at, tt, lim, atraso, espelho);

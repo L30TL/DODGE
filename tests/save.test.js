@@ -134,5 +134,7 @@ test('estrelas: cada dificuldade dá o que o DESIGN.md diz e o total soma certo'
   assert.deepStrictEqual(['facil', 'normal', 'dificil', 'dificilimo', 'insano', 'demonio'].map(d => Levels.estrelasDe(d)), [1, 2, 3, 4, 5, 10]);
   Save.fase('despertar').vitorias = 1;
   Save.fase('prensa').vitorias = 2;
-  assert.strictEqual(Save.estrelas(Levels.FASES), 1 + 3);
+  assert.strictEqual(Save.estrelas(Levels.FASES), 1 + 2);          // Prensa virou Normal no Mundo 1 (S9)
+  Save.fase('guardiao').vitorias = 1;
+  assert.strictEqual(Save.estrelas(Levels.FASES), 1 + 2 + 2);
 });

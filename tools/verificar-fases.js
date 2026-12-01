@@ -1,6 +1,6 @@
 // =============================================================================
 // DODGE — tools/verificar-fases.js
-// Prova que cada fase é vencível e mostra os trechos mais apertados.
+// Prova que cada fase é vencível (e que cada moeda dá pra pegar) e mostra os trechos mais apertados.
 // Uso:  node tools/verificar-fases.js            (todas as fases)
 //       node tools/verificar-fases.js despertar  (só uma)
 // Simula todas as posições que a alma consegue alcançar (teclado, grade de 2 px).
@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 const raiz = path.join(__dirname, '..');
-const ctx = vm.createContext({ console, Math, Uint8Array, Float32Array, Array, Object, JSON, Infinity, performance: { now: () => Date.now() } });
+const ctx = vm.createContext({ console, Math, Uint8Array, Uint32Array, Int32Array, Float32Array, Array, Object, JSON, Infinity, performance: { now: () => Date.now() } });
 for (const f of ['config.js', 'patterns.js', 'sim.js', 'levels.js', 'solver.js', 'debug.js']) {
   vm.runInContext(fs.readFileSync(path.join(raiz, f), 'utf8'), ctx, { filename: f });
 }
@@ -33,6 +33,12 @@ for (const fase of fases) {
   console.log(prova.ok ? `  PROVADA ✓ (o caminho do solver vence o jogo de verdade${prova.passadas > 1 ? ', ' + prova.passadas + ' passadas' : ''})`
     : `  não provada: ${prova.morte ? 'o caminho morre na batida ' + (prova.morte.t / (60 / fase.bpm)).toFixed(1) : 'sem caminho'} (teleguiada com curva não entra na prova)`);
   if (!fase.debug && !prova.ok) falhou = true;
+  // moedas secretas: cada uma tem que dar pra pegar numa corrida que vence (jogada de verdade)
+  const mo = vm.runInContext('Solver.moedas', ctx)(fase);
+  if (mo.moedas.length) {
+    console.log('  moedas: ' + mo.moedas.map(m => `#${m.id + 1} (b${m.batida}) ${m.ok && m.prova ? 'pegável ✓ na batida ' + m.em : m.ok ? 'só na grade ✗' : 'IMPOSSÍVEL ✗'}`).join(' · '));
+    if (!fase.debug && !mo.ok) falhou = true;
+  }
   const bots = [0.15, 0.25, 0.35].map(r => ({ r, res: vm.runInContext('Debug.simularBot', ctx)(fase, r) }));
   console.log('  bot (tempo de reação): ' + bots.map(({ r, res }) => `${Math.round(r * 1000)} ms → ${res.venceu ? 'venceu' : 'morreu em ' + res.pct + '% (batida ' + res.batida.toFixed(1) + ')'}`).join(' · '));
   if (process.env.DETALHE) for (const { r, res } of bots) if (!res.venceu) console.log(`    ${Math.round(r * 1000)} ms: alma em (${res.x.toFixed(0)}, ${res.y.toFixed(0)}) atingida por`, JSON.stringify(res.ev));

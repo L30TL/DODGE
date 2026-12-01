@@ -618,6 +618,7 @@ const Game = (() => {
     J.estado = 'vitoria';
     J.tVitoria = tempo;
     J.prog = 1;
+    if (!J.trapaca) Plataforma.feliz();
     if (J.teste) {
       // vitória no teste do editor: "do começo e sem debug" é o que conta pra verificar (Sessão 3)
       J.ganhouEstrelas = 0;
@@ -661,8 +662,11 @@ const Game = (() => {
       return;
     }
     const prox = Levels.proxima(J.fase.id);
-    const pri = C.botao({ x: pX + 70, y: 198, w: 160, h: 20, texto: prox ? t('proxima') : t('fases'), primario: true, cor: PAL.ouro,
-      acao: () => { if (prox) jogar(prox); else irPara(J.voltar); } });
+    // venceu a última fase oficial: o convite é pro editor (criar a sua)
+    const ultima = !prox && !J.fase.criada && !!Levels.porId(J.fase.id) && !J.fase.debug;
+    const pri = C.botao({ x: pX + 70, y: 198, w: 160, h: 20, texto: prox ? t('proxima') : ultima ? t('criar') : t('fases'),
+      icone: ultima ? Sprites.desenho('lapis', PAL.preto) : undefined, primario: true, cor: PAL.ouro,
+      acao: () => { if (prox) jogar(prox); else if (ultima) irPara('criadas'); else irPara(J.voltar); } });
     C.botao({ x: pX + 24, y: 226, w: 120, h: 16, texto: t('repetir'), icone: Sprites.desenho('repetir', PAL.branco),
       acao: () => { J.textoMorte = null; J.controles.limpar(); comecarTentativa(); } });
     C.botao({ x: pX + 156, y: 226, w: 120, h: 16, texto: t('fases'), icone: Sprites.desenho('lista', PAL.branco),
@@ -1099,7 +1103,7 @@ const Game = (() => {
     c.globalAlpha = 0.72; c.fillStyle = PAL.preto; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
     UI.painel(c, (W - 190) / 2, 52, 190, 146, { fundo: PAL.fundo2, borda: PAL.branco });
     UI.texto(c, t('pausado'), CX, 62, { escala: 2, alinhar: 'centro', cor: PAL.branco });
-    const nomePausa = J.infinito ? t('infinito') + ' · ' + tempoTxt(J.infinito.total + J.t) : J.fase.nome + ' · ' + Math.floor(J.prog * 100) + '%';
+    const nomePausa = J.infinito ? t('infinito') + ' · ' + tempoTxt(J.infinito.total + J.t) : UI.nomeFase(J.fase) + ' · ' + Math.floor(J.prog * 100) + '%';
     UI.texto(c, nomePausa, CX, 84, { alinhar: 'centro', cor: J.cor });
     if (J.avisoAudio) UI.texto(c, t('audioInterrompido'), CX, 206, { alinhar: 'centro', cor: PAL.ouro, sombra: PAL.preto });
     J.controles.desenhar(c, tempo);
@@ -1127,9 +1131,9 @@ const Game = (() => {
     UI.painel(c, pX, 17, pW, pH, { fundo: PAL.fundo2, borda: PAL.ouro });
     UI.texto(c, t('faseCompleta'), CX, 26, { escala: 2, alinhar: 'centro', cor: PAL.ouro, sombra: PAL.preto });
     const ic = Sprites.iconeDificuldade(J.fase.dificuldade);
-    const nomeW = UI.largura(J.fase.nome, 1) + 18;
+    const nomeW = UI.largura(UI.nomeFase(J.fase), 1) + 18;
     c.drawImage(ic, Math.round(CX - nomeW / 2), 44);
-    UI.texto(c, J.fase.nome, Math.round(CX - nomeW / 2) + 18, 48, { cor: J.cor });
+    UI.texto(c, UI.nomeFase(J.fase), Math.round(CX - nomeW / 2) + 18, 48, { cor: J.cor });
     // alma grande e feliz
     const pulo = Math.abs(Math.sin(tempo * 4)) * 8;
     Avatar.desenhar(c, Avatar.atual(), pX + 70, 122 - pulo, 5, { expressao: 'feliz' });
@@ -1161,9 +1165,27 @@ const Game = (() => {
   // ========================================================= NAVEGAÇÃO ======
   const telas = { jogo: TelaJogo };
 
+  // Transição: a tela nova aparece num "dissolve" de blocos (some em diagonal), sem atrasar nada.
+  const transicao = { t: 9 };
+  function desenharTransicao(c) {
+    const d = CONFIG.tela.transicao;
+    if (transicao.t >= d) return;
+    const L = 15, cols = Math.ceil(W / L), lins = Math.ceil(H / L), u = transicao.t / d;
+    c.fillStyle = PAL.preto;
+    for (let j = 0; j < lins; j++) for (let i = 0; i < cols; i++) {
+      const k = Math.min(1, Math.max(0, (u - (i + j) / (cols + lins) * 0.55) / 0.45));
+      if (k >= 1) continue;
+      const s = Math.ceil(L * (1 - k * k));
+      c.fillRect(i * L + ((L - s) >> 1), j * L + ((L - s) >> 1), s, s);
+    }
+  }
+
   function irPara(nome, args) {
+    if (nome !== nomeTela || (args && args.fase)) transicao.t = 0;
     if (tela && tela.sair) tela.sair(nome);
     const anterior = nomeTela;
+    // pausa natural (saiu de uma fase pro menu): o portal pode mostrar um anúncio (plataforma.js)
+    if (anterior === 'jogo' && nome !== 'jogo') Plataforma.intervalo();
     nomeTela = nome;
     tela = telas[nome] || UI.telas[nome];
     if (!tela) throw new Error('tela não existe: ' + nome);
@@ -1188,6 +1210,8 @@ const Game = (() => {
     tempo += dt;
     frame++;
     Sound.tick();
+    // portal: jogando de verdade (morrer e recomeçar na hora ainda é jogo; pausa, vitória e menus não)
+    Plataforma.quadro(nomeTela === 'jogo' && (J.estado === 'jogando' || J.estado === 'morto' || J.estado === 'contagem'), dt);
     const dtFx = J.estado === 'morto' && tempo - J.tMorte < CONFIG.morte.congelar ? 0 : dt;
     try {
       tela.atualizar(dt);
@@ -1208,7 +1232,7 @@ const Game = (() => {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
-    try { desenharAvisos(ctx); desenharNotas(ctx); } catch (e) { /* o aviso nunca derruba o jogo */ }
+    try { desenharAvisos(ctx); desenharNotas(ctx); transicao.t += dt; desenharTransicao(ctx); } catch (e) { /* o aviso nunca derruba o jogo */ }
     if (Debug.ativo) Debug.frame(dt, ms);
   }
 
@@ -1227,8 +1251,8 @@ const Game = (() => {
     const vw = window.innerWidth, vh = window.innerHeight;
     const dpr = window.devicePixelRatio || 1;
     let esc = Math.min(vw / W, vh / H);
-    const escDev = esc * dpr;
-    if (escDev >= CONFIG.tela.escalaInteiraMin) esc = Math.floor(escDev) / dpr;
+    const escDev = esc * dpr, inteira = Math.floor(escDev);
+    if (inteira >= 1 && inteira / escDev >= CONFIG.tela.aproveitamentoMin) esc = inteira / dpr;
     canvas.style.width = Math.round(W * esc) + 'px';
     canvas.style.height = Math.round(H * esc) + 'px';
   }
@@ -1274,6 +1298,7 @@ const Game = (() => {
     if (girar) girar.lastChild.textContent = t('girarCelular');
     Debug.init();
     irPara('titulo');
+    Plataforma.pronto();
     requestAnimationFrame((ms) => { ultimoMs = ms; loop(ms); });
   }
 

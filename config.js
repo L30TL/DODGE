@@ -9,13 +9,15 @@
 // =============================================================================
 
 const CONFIG = {
-  versao: '0.9.0-dev',     // versão do jogo (aparece na tela inicial e no registro de erros)
+  versao: '0.10.0-dev',     // versão do jogo (aparece na tela inicial e no registro de erros)
 
   // ---------------------------------------------------------------- tela -----
   tela: {
     largura: 480,           // px — resolução lógica (16:9). A arte é feita nessa grade.
     altura: 270,            // px
-    escalaInteiraMin: 3,    // se couber pelo menos 3× na tela, usa escala inteira (pixels perfeitos)
+    aproveitamentoMin: 0.9, // escala inteira (pixels perfeitos) só se ela usar pelo menos 90% do espaço;
+                            // senão preenche a tela (no celular o pixel do aparelho é minúsculo: nem dá pra ver)
+    transicao: 0.32,        // s — troca de tela: a nova aparece num "dissolve" de blocos de pixel
   },
 
   // --------------------------------------------------------------- caixa -----
@@ -50,6 +52,7 @@ const CONFIG = {
     sensibilidadeMouse: 1,  // MOUSE: sempre 1:1 — a bolinha anda exatamente o que o cursor anda
     velocidadeMax: 1400,    // px/s — limite da alma seguindo o dedo/mouse (a colisão em sub-passos
                             //        garante que nada atravessa nada mesmo nessa velocidade)
+    folgaBotao: 3,          // px — no toque, a área de cada botão cresce isso em volta (dedo é maior que cursor)
   },
 
   // --------------------------------------------------------- modos da alma ---
@@ -153,6 +156,7 @@ const CONFIG = {
   audio: {
     antecedencia: 0.3,      // s — o sequenciador agenda notas com essa antecedência
     atrasoInicio: 0.06,     // s — margem entre apertar "jogar" e a primeira nota (precisa ser > 0)
+    volumeGeral: 0.9,       // ganho do volume geral (antes do compressor de saída)
     volumeMusicaPadrao: 0.7,
     volumeEfeitosPadrao: 0.8,
     latenciaAutoMax: 0.25,  // s — limite da latência detectada automaticamente
@@ -251,6 +255,14 @@ const CONFIG = {
   },
 
   // -------------------------------------------------------------- solver -----
+  // ---------------------------------------------- portal (CrazyGames) -----
+  // Só vale quando o jogo está hospedado no portal (veja plataforma.js); fora dele nada disso roda.
+  plataforma: {
+    sdk: 'https://sdk.crazygames.com/crazygames-sdk-v3.js',
+    anuncioIntervalo: 180,  // s — no mínimo esse tempo entre um anúncio e outro
+    jogoAntesDoAnuncio: 90, // s — e no mínimo esse tanto JOGADO desde o último (nunca no restart)
+  },
+
   solver: {
     passo: 1 / 60,          // s — passo de tempo do solver (em cada passo a alma anda 1 célula da grade)
     margem: 0.5,            // px — o solver considera a hitbox da alma esse tanto maior (conservador)
