@@ -44,6 +44,7 @@ As fases agora vêm em **mundos** (5 fases + 1 chefe). Cada fase do Mundo 1 brin
 ### Ferramentas
 - `Solver.moedas(fase)`: prova que cada moeda dá pra pegar numa corrida que vence (ida + volta na grade, e a corrida montada é jogada na simulação de verdade). `tools/verificar-fases.js` mostra e cobra as moedas.
 - Bot do debug lê o aviso do anel e da espiral (vê pra onde as balas vão antes de elas nascerem).
+- `python3 tools/empacotar.py` gera `dist/dodge-<versão>.zip` só com o que o navegador precisa (24 arquivos, ~175 KB) pra subir no portal.
 - Testes: 89 no Node (+4: moedas, B29, músicas novas no editor); navegador: `tools/navegador/plataforma.js` (SDK falso).
 
 ### Bugs

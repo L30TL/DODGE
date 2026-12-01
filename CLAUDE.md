@@ -55,7 +55,8 @@ HTML5 Canvas + JavaScript puro, sem frameworks e sem build. Scripts clássicos c
 | `debug.js` | `Debug` | Painel de debug (F3 a qualquer hora, ou `?debug=1`), bot, assistir o solver (S), mapa de mortes |
 | `editor.js` | `Editor`, telas `editor` e `criadas` | Núcleo puro (campos do inspetor, ímã, compilação pra linha do tempo, desfazer) + telas do editor e de Minhas Fases |
 | `profile.js` | telas `visual`, `missoes` | Guarda-roupa + loja + coleção; missões e conquistas (Dodge ID na Fase 4) |
-| `tools/verificar-fases.js` | — | CLI Node: prova que as fases são vencíveis + bots |
+| `tools/verificar-fases.js` | — | CLI Node: prova que as fases são vencíveis (e as moedas pegáveis) + bots |
+| `tools/empacotar.py` | — | Gera `dist/dodge-<versão>.zip` (index.html + scripts) pra subir num portal |
 | `tests/*.test.js` | — | Testes `node --test` (padrões, simulação, modificadores, save, criadas, editor, textos); `tests/carregar.js` carrega os scripts no Node |
 | `tools/navegador/*.js` | — | Testes no navegador (Playwright): regressão dos bugs, mouse, estresse, erros |
 | `neon/` | — | Experimento DODGE neon (01/12/2026), arquivado: `index.html` único, testes e ferramentas próprios |
@@ -83,6 +84,7 @@ node tools/navegador/modos.js            # cada modo da alma com teclado e toque
 node tools/navegador/camera.js           # caixa andando/círculo/triângulo, zoom, cores, chefe, labirinto (fotos)
 node tools/navegador/plataforma.js       # ponte com o CrazyGames (SDK falso): eventos, anúncio, som mudo
 node tools/estresse-infinito.js 30       # modo infinito 30 min de jogo na simulação (Node)
+python3 tools/empacotar.py               # dist/dodge-<versão>.zip: só o que o navegador precisa (pra subir no CrazyGames)
 ```
 
 ## Regras de trabalho
