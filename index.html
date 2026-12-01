@@ -95,7 +95,7 @@ const TXT = {
   on: 'ON', off: 'OFF', rotate: 'ROTATE YOUR DEVICE', rotateSub: 'DODGE PLAYS IN LANDSCAPE',
   controlsPC: 'ARROWS / WASD  MOVE     SPACE / SHIFT  DASH     ESC  PAUSE     R  RESTART',
   controlsTouch: 'LEFT THUMB  MOVE     RIGHT THUMB  DASH',
-  checkpoint: 'CHECKPOINT', retry: 'PRESS R OR TAP TO RETRY', saveOff: 'PROGRESS CAN\'T BE SAVED IN THIS BROWSER',
+  checkpoint: 'CHECKPOINT', retry: 'PRESS R OR TAP TO RETRY', audioStopped: 'THE SOUND WAS INTERRUPTED. RESUME TO KEEP PLAYING', saveOff: 'PROGRESS CAN\'T BE SAVED IN THIS BROWSER',
   thanks: 'MORE LEVELS SOON', allDone: 'YOU BEAT EVERY LEVEL!',
 };
 
@@ -145,11 +145,33 @@ const Store = (() => {
     } catch (e) { /* save antigo estragado: ignora */ }
     data.importedClassic = true; dirty = true;
   }
+  function readDisk() {
+    const raw = localStorage.getItem(CFG.storageKey);
+    if (!raw) return null;
+    try { return JSON.parse(raw); } catch (e) {
+      try { localStorage.setItem(CFG.storageKey + '.corrupt', raw); } catch (e2) { /* sem espaço: paciência */ }
+      return null;
+    }
+  }
+  // outra aba gravou: o melhor de cada uma vale (nada de uma apagar o recorde da outra)
+  function merge(d) {
+    if (!d) return;
+    const o = sane(d);
+    for (const id in o.levels) {
+      const a = level(id), b = o.levels[id];
+      a.best = Math.max(a.best, b.best); a.bestPractice = Math.max(a.bestPractice, b.bestPractice);
+      a.attempts = Math.max(a.attempts, b.attempts); a.completed = a.completed || b.completed;
+      a.playTime = Math.max(a.playTime, b.playTime);
+      if (b.bestTime && (!a.bestTime || b.bestTime < a.bestTime)) a.bestTime = b.bestTime;
+      if (b.clearAttempts && (!a.clearAttempts || b.clearAttempts < a.clearAttempts)) a.clearAttempts = b.clearAttempts;
+    }
+    for (const k in data.totals) data.totals[k] = Math.max(data.totals[k], o.totals[k]);
+  }
   function load() {
     if (!ok) return data;
     try {
       const raw = localStorage.getItem(CFG.storageKey);
-      data = sane(raw ? JSON.parse(raw) : null);
+      data = sane(raw ? readDisk() : null);
       if (!raw) importClassic();
       localStorage.setItem(CFG.storageKey + '.probe', '1');
       localStorage.removeItem(CFG.storageKey + '.probe');
@@ -159,7 +181,7 @@ const Store = (() => {
   function save() {
     dirty = false;
     if (!ok) return false;
-    try { localStorage.setItem(CFG.storageKey, JSON.stringify(data)); return true; } catch (e) { ok = false; return false; }
+    try { merge(readDisk()); localStorage.setItem(CFG.storageKey, JSON.stringify(data)); return true; } catch (e) { ok = false; return false; }
   }
   function level(id) {
     if (!Object.prototype.hasOwnProperty.call(data.levels, id)) {
@@ -167,7 +189,7 @@ const Store = (() => {
     }
     return data.levels[id];
   }
-  return { load, save, level, sane, markDirty() { dirty = true; }, get dirty() { return dirty; },
+  return { load, save, level, sane, merge, readDisk, markDirty() { dirty = true; }, get dirty() { return dirty; },
     get data() { return data; }, get settings() { return data.settings; }, get ok() { return ok; } };
 })();
 
@@ -738,13 +760,13 @@ const Audio = (() => {
 //    esquerdo) e dash (dedo direito). Toque e tecla rápidos nunca se perdem.
 // =============================================================================
 const Input = (() => {
-  const held = new Set(), hits = new Set();
+  const held = new Set(), hits = new Set(), nav = [];              // nav: teclas pros menus, em ordem (inclui repetição)
   const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0 };   // coordenadas lógicas
   const dashBtn = { id: null, x: 0, y: 0, t: -9 };
   let dashTap = false, mode = 'keyboard';
   const BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab']);
   function key(e, isDown) {
-    if (isDown) { if (!e.repeat) hits.add(e.code); held.add(e.code); mode = 'keyboard'; }
+    if (isDown) { if (!e.repeat) hits.add(e.code); if (!e.repeat || /Arrow|Key[WASD]/.test(e.code)) nav.push(e.code); held.add(e.code); mode = 'keyboard'; }
     else held.delete(e.code);
     if (BLOCK.has(e.code)) e.preventDefault();
   }
@@ -776,8 +798,10 @@ const Input = (() => {
     key, axis, stick, dashBtn, stickDown, stickMove, stickUp, dashDown, dashUp,
     pressed: (...c) => c.some(k => hits.has(k)),
     dashPressed: () => dashTap || hits.has('Space') || hits.has('ShiftLeft') || hits.has('ShiftRight'),
-    endFrame() { hits.clear(); dashTap = false; },
-    clear() { held.clear(); hits.clear(); stick.id = null; stick.vx = stick.vy = 0; dashBtn.id = null; dashTap = false; },
+    endFrame() { hits.clear(); nav.length = 0; dashTap = false; },
+    clearHits() { hits.clear(); nav.length = 0; dashTap = false; },
+    nav,
+    clear() { held.clear(); hits.clear(); nav.length = 0; stick.id = null; stick.vx = stick.vy = 0; dashBtn.id = null; dashTap = false; },
     get mode() { return mode; }, set mode(m) { mode = m; },
   };
 })();
@@ -809,25 +833,25 @@ const LEVELS = (() => {
         e(23, 'rain', { lanes: [0.8, 0.4, 0, -0.4, -0.8], interval: 1, speed: 300, size: 34, warn: 2 }),
         e(28, 'laser', { axis: 'v', pos: [-0.75, -0.25, 0.25, 0.75], stagger: 1, width: 44, warn: 1.5 }),
         e(29, 'text', { text: 'SPACE / SHIFT TO DASH THROUGH DANGER', touch: 'TAP THE RIGHT SIDE TO DASH', dur: 7 }),
-        // DROP — anéis (dá pra passar no meio ou atravessar com dash)
+        // DROP — cortinas de blocos com um vão: dá pra chegar no vão ou atravessar com o dash
         e(32, 'fx', { flash: 0.5, shake: 8, zoom: 1.04 }),
-        e(32, 'ring', { x: 0, y: -0.3, count: 12, speed: 230, warn: 2 }),
+        e(33, 'laser', { axis: 'v', pos: [-0.5, 0, 0.5], width: 30, warn: 2 }),
         e(34, 'rain', { lanes: [-0.75, -0.25, 0.25, 0.75], interval: 0.5, speed: 320, size: 32 }),
         e(36, 'laser', { axis: 'h', pos: [-0.5, 0.5], width: 44, warn: 1.5 }),
         e(38, 'laser', { axis: 'v', pos: [0], width: 60, dur: 2, warn: 1.5 }),
-        e(40, 'ring', { x: -0.5, y: 0, count: 12, speed: 230, warn: 2 }),
-        e(42, 'ring', { x: 0.5, y: 0, count: 12, speed: 230, warn: 2 }),
+        e(40, 'rain', { lanes: [-0.9, -0.7, -0.5, -0.3, -0.1, 0.3, 0.5, 0.7, 0.9], interval: 0, speed: 300, size: 34, warn: 2 }),
+        e(42, 'laser', { axis: 'h', pos: [0], width: 44, warn: 1.5 }),
         e(44, 'rain', { from: 'left', lanes: [-0.6, 0, 0.6], interval: 0.5, speed: 380, size: 32 }),
         e(46, 'laser', { axis: 'v', pos: [-0.4, 0.4], width: 44, warn: 1.5 }),
         // DROP II
         e(48, 'fx', { flash: 0.35, shake: 6 }),
         e(48, 'rain', { lanes: [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9], interval: 0.5, speed: 300, size: 34 }),
-        e(52, 'ring', { x: 0, y: 0.35, count: 14, speed: 230, warn: 2 }),
+        e(52, 'rain', { from: 'left', lanes: [-0.9, -0.6, -0.3, 0.35, 0.65, 0.95], interval: 0, speed: 320, size: 34, warn: 2 }),
         e(54, 'laser', { axis: 'h', pos: [-0.66, 0.66], width: 44, warn: 1.5 }),
         e(55, 'laser', { axis: 'v', pos: [-0.5, 0.5], width: 44, warn: 1.5 }),
         e(56, 'rain', { from: 'right', lanes: [0.6, -0.2, 0.2, -0.6], interval: 0.5, speed: 380, size: 32 }),
-        e(58, 'ring', { x: -0.6, y: -0.5, count: 10, speed: 230, warn: 2 }),
-        e(59, 'ring', { x: 0.6, y: 0.5, count: 10, speed: 230, warn: 2 }),
+        e(58, 'laser', { axis: 'v', pos: [-0.25, 0.25], width: 40, warn: 1.5 }),
+        e(59, 'laser', { axis: 'h', pos: [0], width: 40, warn: 1.5 }),
         e(60, 'laser', { axis: 'v', pos: [-0.75, -0.25, 0.25, 0.75], stagger: 0.5, width: 44, warn: 1.5 }),
         e(62, 'rain', { lanes: [-0.7, 0.7, -0.35, 0.35], interval: 0.5, speed: 340, size: 34 }),
         // FINAL
@@ -835,7 +859,7 @@ const LEVELS = (() => {
         e(64, 'text', { text: 'ALMOST THERE!', dur: 4 }),
         e(66, 'laser', { axis: 'h', pos: [0], width: 56, dur: 2, warn: 2 }),
         e(68, 'rain', { lanes: [-0.5, 0.5, -0.5, 0.5], interval: 1, speed: 280, size: 34 }),
-        e(72, 'ring', { x: 0, y: 0, count: 16, speed: 200, warn: 2 }),
+        e(72, 'rain', { lanes: [-0.9, -0.65, -0.4, 0.4, 0.65, 0.9], interval: 0, speed: 260, size: 34, warn: 2 }),
         e(74, 'laser', { axis: 'v', pos: [-0.5, 0.5], width: 44, dur: 2, warn: 2 }),
         e(76, 'rain', { lanes: [-0.8, -0.4, 0, 0.4, 0.8], interval: 0.5, speed: 260, size: 34 }),
       ],
@@ -856,6 +880,7 @@ const LEVELS = (() => {
         e(26, 'wall', { from: 'top', gap: 0, gapSize: 160, speed: 260, warn: 2 }),
         e(28, 'rain', { lanes: [-0.8, 0.8, -0.4, 0.4], interval: 0.5, speed: 360 }),
         e(30, 'laser', { axis: 'h', pos: [-0.6, 0.6], warn: 1 }),
+        e(30, 'text', { text: 'RINGS BURST ON THE BEAT', dur: 3 }),
         // DROP
         e(32, 'fx', { flash: 0.5, shake: 8, zoom: 1.04 }),
         e(32, 'ring', { x: 0, y: -0.5, count: 16, speed: 260, warn: 2 }),
@@ -1280,7 +1305,7 @@ const Engine = (() => {
       this.hs = [];
       for (let i = 0; i < C.homings; i++) this.hs.push({ x: 0, y: 0, a: 0, on: false, done: false, tSim: 0 });
       this.alive = []; this.near = []; this.events = []; this.ar = { w: 1, h: 1, lx: 0, ly: 0 };
-      this.pops = [];
+      this.pops = []; this.hitR = R_HIT;
       this.reset(0);
     }
     reset(t0, x, y) {
@@ -1301,7 +1326,7 @@ const Engine = (() => {
       r.C = this.C; r.t = this.t; r.start = this.start; r.dead = this.dead; r.won = this.won; r.deathT = this.deathT; r.killer = this.killer;
       r.p = Object.assign({}, this.p); r.hs = this.hs.map(h => Object.assign({}, h)); r.next = this.next;
       r.shared = this.shared; r.alive = this.shared ? this.alive : this.alive.slice();
-      r.near = []; r.events = []; r.ar = Object.assign({}, this.ar); r.pops = [];
+      r.near = []; r.events = []; r.ar = Object.assign({}, this.ar); r.pops = []; r.hitR = this.hitR;
       return r;
     }
     clampP() {
@@ -1319,7 +1344,9 @@ const Engine = (() => {
       if (dt > CFG.sim.maxDt) { this.t = t - CFG.sim.maxDt; dt = CFG.sim.maxDt; }    // frame travado: não teleporta
       const C = this.C, p = this.p, D = CFG.dash, t0 = this.t, S = C.specs;
       if (!this.shared) while (this.next < S.length && S[this.next].tW <= t) this.alive.push(S[this.next++]);
-      const ix = inp.x || 0, iy = inp.y || 0, alvo = inp.tx !== undefined;
+      let ix = inp.x || 0, iy = inp.y || 0;
+      const alvo = inp.tx !== undefined, im = Math.hypot(ix, iy);
+      if (im > 1) { ix /= im; iy /= im; }                                   // diagonal normalizada (qualquer entrada)
       if (inp.dash && t0 >= p.cd) {
         let dx = ix, dy = iy;
         const m = Math.hypot(dx, dy);
@@ -1336,6 +1363,7 @@ const Engine = (() => {
       } else { tvx = ix * CFG.player.speed; tvy = iy * CFG.player.speed; }
       const k = dashing || alvo ? 1 : 1 - Math.exp(-dt / CFG.player.accelTau);      // aceleração quase instantânea
       p.vx += (tvx - p.vx) * k; p.vy += (tvy - p.vy) * k;
+      if (!Number.isFinite(p.vx + p.vy + p.x + p.y)) { p.vx = p.vy = 0; if (!Number.isFinite(p.x + p.y)) p.x = p.y = 0; }
       if (!dashing && !alvo && Math.abs(ix) + Math.abs(iy) > 0.2) { const m = Math.hypot(ix, iy); p.lx = ix / m; p.ly = iy / m; }
       // só testa nos sub-passos o que pode encostar neste frame
       const nr = this.near; nr.length = 0;
@@ -1343,7 +1371,7 @@ const Engine = (() => {
       let fast = 0;
       for (const s of this.alive) {
         if (s.k === K.CHARGE || s.t0 > t) continue;
-        if (s.k === K.HOMING || near(s, Math.max(t0, s.t0), p.x, p.y, this, reach)) { nr.push(s); if (s.speed > fast) fast = s.speed; }
+        if (s.k === K.HOMING || near(s, Math.max(t0, s.t0), p.x, p.y, this, reach + this.hitR - R_HIT)) { nr.push(s); if (s.speed > fast) fast = s.speed; }
       }
       const n = clamp(Math.ceil((sp + fast) * dt / CFG.sim.substepPx), 1, CFG.sim.maxSubsteps), h = dt / n;
       for (let i = 1; i <= n; i++) {
@@ -1352,9 +1380,9 @@ const Engine = (() => {
         if (C.arena.length) arenaAt(C, ts, this.ar);
         this.clampP();
         if (C.homings) this.homing(ts);
-        if (ts < p.inv || this.god) continue;                                  // dash: invencível
+        if (ts < p.inv || this.god || ts > C.duration) continue;              // dash: invencível; depois do fim, vitória
         for (const s of nr) {
-          if (dist(s, ts, p.x, p.y, this) < R_HIT) { this.dead = true; this.deathT = ts; this.killer = s; ev.push('death'); break; }
+          if (dist(s, ts, p.x, p.y, this) < this.hitR) { this.dead = true; this.deathT = ts; this.killer = s; ev.push('death'); break; }
         }
         if (this.dead) break;
       }
@@ -1590,6 +1618,7 @@ const Solver = (() => {
     const dirs = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
     const D = CFG.solver.decide, B = CFG.solver.beam, steps = Wh.length - 1;
     let cands = [{ run: new Engine.Run(C).reset(from, 0, 0), prev: null, d: null }];
+    cands[0].run.hitR = R_HIT + 2 * CFG.solver.margin;                // folga: no navegador os frames não caem nos mesmos instantes
     const score = (r, k) => {
       if (r.won) return 1e9;
       const b = Wh[Math.min(k, steps)], c = cellOf(r.p.x, r.p.y), i = c % NX, j = (c - i) / NX;
@@ -1681,7 +1710,7 @@ const View = (() => {
     dpr = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(4.2e6 / (w * h)));   // teto de pixels: celular 3x não engasga
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     scale = Math.min(w / CFG.W, h / CFG.H);
-    ox = (w - CFG.W * scale) / 2; oy = (h - CFG.H * scale) / 2;
+    ox = Math.round((w - CFG.W * scale) / 2 * dpr) / dpr; oy = Math.round((h - CFG.H * scale) / 2 * dpr) / dpr;   // pixel inteiro
     const nS = dpr * scale;
     if (Math.abs(nS - S) > 0.01) { S = nS; sprites.clear(); }
   }
@@ -1693,6 +1722,8 @@ const View = (() => {
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, CFG.W, CFG.H); ctx.clip();
   }
   function end() { ctx.restore(); }
+  // desenhar em px de CSS na tela inteira (aviso de girar o celular)
+  function screen() { ctx.restore(); ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return ctx; }
   const toLogical = (x, y) => ({ x: (x - ox) / scale, y: (y - oy) / scale });
   // sprite desenhado uma vez na resolução do aparelho (refeito se a escala mudar)
   function sprite(key, w, h, draw) {
@@ -1706,7 +1737,8 @@ const View = (() => {
     sprites.set(key, c);
     return c;
   }
-  return { init, resize, begin, end, toLogical, sprite, get ctx() { return ctx; }, get canvas() { return canvas; } };
+  return { init, resize, begin, end, screen, toLogical, sprite, get ctx() { return ctx; }, get canvas() { return canvas; },
+    get cssW() { return canvas.width / dpr; }, get cssH() { return canvas.height / dpr; } };
 })();
 
 const Draw = (() => {
@@ -1768,18 +1800,21 @@ const Draw = (() => {
       c.fillStyle = CFG.color.dangerCore; c.beginPath(); c.arc(R, R, r * 0.5, 0, TAU); c.fill();
     });
   }
-  function vignette() {
-    return View.sprite('vignette', 320, 180, (c) => {
-      const gr = c.createRadialGradient(160, 90, 40, 160, 90, 190);
+  // fundo + vinheta prontos na resolução do aparelho: por frame é só uma cópia 1:1 (esticar imagem na tela
+  // toda custava até 14 ms por frame em celular fraco)
+  function base() {
+    return View.sprite('base', W, H, (c) => {
+      c.fillStyle = CFG.color.bg; c.fillRect(0, 0, W, H);
+      const gr = c.createRadialGradient(W / 2, H / 2, 160, W / 2, H / 2, 760);
       gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.62)');
-      c.fillStyle = gr; c.fillRect(0, 0, 320, 180);
+      c.fillStyle = gr; c.fillRect(0, 0, W, H);
     });
   }
   // Fundo: preto azulado, grade sutil que pulsa no beat, poeira e vinheta.
   const dust = [];
   for (let i = 0; i < 46; i++) dust.push({ x: Math.random() * W, y: Math.random() * H, v: 6 + Math.random() * 18, s: Math.random() < 0.2 ? 2 : 1, a: Math.random() });
   function background(g, beat, energy, t) {
-    g.fillStyle = CFG.color.bg; g.fillRect(0, 0, W, H);
+    g.drawImage(base(), 0, 0, W, H);
     const ph = beat - Math.floor(beat), down = Math.floor(beat) % 4 === 0;
     const pulse = beat >= 0 ? Math.exp(-ph * 5) * (down ? 1 : 0.55) : 0;
     const step = 48, off = (t * (8 + energy * 24)) % step;
@@ -1796,7 +1831,6 @@ const Draw = (() => {
       g.fillRect(d.x, y, d.s, d.s);
     }
     g.globalAlpha = 1;
-    g.drawImage(vignette(), 0, 0, W, H);
     return pulse;
   }
   return { text, width, rrect, glow, bullet, background, font };
@@ -2120,7 +2154,10 @@ const UI = (() => {
       Object.assign(this, { x: 0, y: 0, w: 260, h: 56, label: '', color: CFG.color.player, kind: 'primary', size: 22,
         hover: 0, press: 0, disabled: false, onClick: null, value: null }, o);
     }
-    hit(px, py) { return !this.disabled && px >= this.x && px <= this.x + this.w && py >= this.y && py <= this.y + this.h; }
+    hit(px, py) {
+      const m = Input.mode === 'touch' ? (this.touchPad || 10) : 0;          // dedo é maior que o cursor
+      return !this.disabled && px >= this.x - m && px <= this.x + this.w + m && py >= this.y - m && py <= this.y + this.h + m;
+    }
     draw(g, focus) {
       const hot = Math.max(this.hover, focus ? 1 : 0), s = 1 + 0.045 * hot - 0.05 * this.press + 0.012 * pulse * hot;
       const cx = this.x + this.w / 2, cy = this.y + this.h / 2, c = this.color;
@@ -2172,6 +2209,10 @@ const UI = (() => {
   function enter(name, arg) {
     if (cur && cur.exit) cur.exit();
     cur = screens[name]; curName = name; cur.focus = null;
+    // menus: a música do menu (volta a tocar ao sair de uma fase)
+    if ((name === 'title' || name === 'levels' || (name === 'settings' && arg !== 'game')) && Audio.ready && !(Audio.playing && Audio.song && Audio.song.id === 'menu')) {
+      Audio.start('menu', 0, { loop: true });
+    }
     if (cur.enter) cur.enter(arg);
     ptr.downBtn = null;
   }
@@ -2286,9 +2327,9 @@ const UI = (() => {
       this.cards = LEVELS.map((L, i) => {
         const x = 109 + i * 366, y = 128, d = CFG.diff[L.difficulty], song = getSong(L.song);
         const card = { L, i, x, y, w: 330, h: 432, d, song, lift: 0 };
-        card.play = new Button({ x: x + 24, y: y + 318, w: 282, h: 54, label: TXT.play, color: d.color, size: 24,
+        card.play = new Button({ x: x + 24, y: y + 306, w: 282, h: 58, label: TXT.play, color: d.color, size: 24,
           onClick: () => go('game', { level: i, practice: false }) });
-        card.prac = new Button({ x: x + 24, y: y + 380, w: 282, h: 38, label: TXT.practice, color: CFG.color.practice, kind: 'secondary', size: 16,
+        card.prac = new Button({ x: x + 24, y: y + 374, w: 282, h: 44, label: TXT.practice, color: CFG.color.practice, kind: 'secondary', size: 17, touchPad: 5,
           onClick: () => go('game', { level: i, practice: true }) });
         this.buttons.push(card.play, card.prac);
         return card;
@@ -2324,9 +2365,9 @@ const UI = (() => {
         Draw.text(g, rec.bestPractice + '%', c.x + c.w - 26, c.y + 234, 15, CFG.color.practice, { align: 'right', spacing: 2 });
         bar(g, c.x + 26, c.y + 248, c.w - 52, 8, rec.bestPractice / 100, CFG.color.practice, 0);
         const st = rec.completed ? `${TXT.completed}  ·  ${rec.attempts} ${TXT.attempts}` : `${rec.attempts} ${TXT.attempts}`;
-        Draw.text(g, st, c.x + c.w / 2, c.y + 286, 13, rec.completed ? c.d.color : CFG.color.dim, { spacing: 3 });
+        Draw.text(g, st, c.x + c.w / 2, c.y + 280, 13, rec.completed ? c.d.color : CFG.color.dim, { spacing: 3 });
         g.restore();
-        c.play.y = c.y + 318 - c.lift * 8; c.prac.y = c.y + 380 - c.lift * 8;
+        c.play.y = c.y + 306 - c.lift * 8; c.prac.y = c.y + 374 - c.lift * 8;
         c.play.draw(g, this.focus === c.play); c.prac.draw(g, this.focus === c.prac);
       }
       this.backBtn.draw(g, this.focus === this.backBtn);
@@ -2406,14 +2447,14 @@ const UI = (() => {
     const st = { idx: 0, L: null, C: null, run: null, song: null, practice: false, mode: 'play', attempt: 0, sessionAttempts: 0,
       sessionTime: 0, cp: 0, deathAt: 0, exploded: false, deathPct: 0, newBest: false, completeAt: 0, firstClear: false,
       attemptAt: -9, fxIdx: 0, lastT: 0, inp: { x: 0, y: 0, dash: false }, autoplay: null, cpFlash: -9, best0: 0 };
-    const pauseBtn = new Button({ x: W - 78, y: 16, w: 58, h: 42, label: 'II', kind: 'secondary', size: 18, sound: 'pause' });
+    const pauseBtn = new Button({ x: W - 78, y: 16, w: 58, h: 42, label: 'II', kind: 'secondary', size: 18, sound: 'pause', touchPad: 34 });
     const self = { st, buttons: [] };
     const recNow = () => Store.level(st.L.id);
     function start(arg) {
       st.idx = arg.level; st.L = LEVELS[st.idx]; st.C = Engine.compile(st.L); st.song = getSong(st.L.song);
       st.run = new Engine.Run(st.C); st.practice = !!arg.practice; st.cp = 0; st.sessionAttempts = 0; st.sessionTime = 0;
       st.attempt = recNow().attempts;
-      if (touchCapable && Input.mode === 'touch' && canFs() && !isFs()) toggleFullscreen(true);
+      if (touchCapable && Input.mode === 'touch' && canFs() && !isFs() && !self.noFullscreen) toggleFullscreen(true);
       restart();
     }
     function restart() {
@@ -2428,6 +2469,7 @@ const UI = (() => {
       st.best0 = st.practice ? recNow().bestPractice : recNow().best;
       Audio.start(st.L.song, t0);
       self.buttons = [];
+      Input.clearHits();
       Platform.gameplayStart();
     }
     function pct() { return Math.floor(st.run.progress * 100); }
@@ -2503,9 +2545,11 @@ const UI = (() => {
     }
     function resume() {
       if (st.mode !== 'pause') return;
-      st.mode = 'play';
+      st.mode = 'play'; st.audioMsg = false;
+      Audio.resume();
       Audio.start(st.L.song, st.pausedAt);
       self.buttons = [];
+      Input.clearHits();
       Platform.gameplayStart();
     }
     function togglePractice() {
@@ -2532,6 +2576,8 @@ const UI = (() => {
     self.exit = () => { Input.stickUp(Input.stick.id); };
     self.update = (dt) => {
       if (st.mode === 'play') {
+        if (Audio.ready && !Audio.running) { st.audioStall = (st.audioStall || 0) + dt; if (st.audioStall > 0.3) { st.audioStall = 0; pause(); st.audioMsg = true; return; } }
+        else st.audioStall = 0;
         const t = Audio.position(), run = st.run;
         if (Input.pressed('Escape', 'KeyP')) { pause(); return; }
         if (Input.pressed('KeyR')) { restart(); return; }
@@ -2544,7 +2590,7 @@ const UI = (() => {
         }
         const prevT = run.t;
         const evs = run.step(t, st.inp);
-        if (t > prevT) st.sessionTime += Math.min(dt, t - prevT);
+        st.sessionTime += Math.max(0, run.t - prevT);                   // tempo jogado = o quanto a música andou
         juice(prevT, run.t);
         for (const e of evs) {
           if (e === 'dash') {
@@ -2570,13 +2616,16 @@ const UI = (() => {
       } else if (st.mode === 'dead') {
         const since = time - st.deathAt;
         if (!st.exploded && since >= CFG.death.freeze) explode();
-        const go2 = since >= CFG.death.freeze + 0.12 && (Input.pressed('KeyR', 'Space', 'Enter') || st.tapRetry);
+        // R reinicia na hora; espaço/enter/toque esperam o congelamento (evita reinício sem querer)
+        const go2 = Input.pressed('KeyR') || (since >= CFG.death.freeze + 0.1 && (Input.pressed('Space', 'Enter') || st.tapRetry));
         st.tapRetry = false;
         if (go2 || since >= CFG.death.restartDelay) restart();
       } else if (st.mode === 'pause') {
         if (Input.pressed('Escape', 'KeyP')) resume();
+        else if (Input.pressed('KeyR')) restart();
       } else if (st.mode === 'complete') {
         if (Input.pressed('KeyR')) { st.cp = 0; restart(); }
+        else if (Input.pressed('Escape')) go('levels', st.idx);
       }
     };
     self.draw = (g, under) => {
@@ -2626,6 +2675,7 @@ const UI = (() => {
         g.fillStyle = 'rgba(3,3,10,0.74)'; g.fillRect(0, 0, W, H);
         Draw.text(g, TXT.paused, W / 2, 140, 52, CFG.color.text, { spacing: 14, glow: 16, glowColor: CFG.color.player });
         Draw.text(g, `${st.L.name.toUpperCase()}  ·  ${pct()}%`, W / 2, 198, 18, CFG.diff[st.L.difficulty].color, { spacing: 4 });
+        if (st.audioMsg) Draw.text(g, TXT.audioStopped, W / 2, 600, 16, CFG.color.record, { spacing: 3 });
         for (const bb of self.buttons) bb.draw(g, self.focus === bb);
       } else if (st.mode === 'complete') {
         const s = time - st.completeAt, a = clamp((s - 0.35) / 0.4, 0, 1);
@@ -2673,7 +2723,8 @@ const UI = (() => {
         });
       }
       const p = st.mode === 'dead' ? st.deathPct : Math.floor(prog * 100);
-      Draw.text(g, p + '%', x + w + 20, y + 5, 22, color, { align: 'left', spacing: 2 });
+      const bb = run.t / C.spb, pul = st.mode === 'play' && bb >= 0 ? Math.exp(-(bb - Math.floor(bb)) * 7) : 0;
+      Draw.text(g, p + '%', x + w + 20, y + 5, 22 + Math.round(pul * 2), color, { align: 'left', spacing: 2 });
       Draw.text(g, (st.practice ? TXT.practice + ' · ' : '') + TXT.attempt + ' ' + st.attempt, 28, y + 5, 15, st.practice ? CFG.color.practice : CFG.color.dim, { align: 'left', spacing: 3 });
       if (st.practice && time - st.cpFlash < 1.2) Draw.text(g, TXT.checkpoint, W / 2, y + 34, 14, CFG.color.practice, { spacing: 5, alpha: 1 - (time - st.cpFlash) / 1.2 });
       pauseBtn.draw(g, false);
@@ -2711,16 +2762,16 @@ const UI = (() => {
 
   // ========================================================= OVERLAYS ==
   function rotateNeeded() { return touchCapable && window.innerHeight > window.innerWidth * 1.05; }
-  function drawRotate(g) {
-    g.fillStyle = 'rgba(3,3,10,0.94)'; g.fillRect(0, 0, W, H);
-    g.save(); g.translate(W / 2, H / 2 - 60);
-    const a = (Math.sin(time * 2) * 0.5 + 0.5) * Math.PI / 2;
-    g.rotate(-a);
-    g.strokeStyle = CFG.color.player; g.lineWidth = 6; Draw.rrect(g, -50, -90, 100, 180, 16); g.stroke();
-    g.fillStyle = CFG.color.player; g.fillRect(-14, 70, 28, 6);
+  function drawRotate() {
+    const g = View.screen(), w = View.cssW, h = View.cssH, u = Math.min(w, h) / 100;   // na tela inteira, em px de CSS
+    g.fillStyle = CFG.color.bg; g.fillRect(0, 0, w, h);
+    g.save(); g.translate(w / 2, h / 2 - 9 * u);
+    g.rotate(-(Math.sin(time * 2) * 0.5 + 0.5) * Math.PI / 2);
+    g.strokeStyle = CFG.color.player; g.lineWidth = 1.6 * u; Draw.rrect(g, -12 * u, -21 * u, 24 * u, 42 * u, 4 * u); g.stroke();
+    g.fillStyle = CFG.color.player; g.fillRect(-3.5 * u, 16 * u, 7 * u, 1.5 * u);
     g.restore();
-    Draw.text(g, TXT.rotate, W / 2, H / 2 + 110, 40, CFG.color.text, { spacing: 8, glow: 14, glowColor: CFG.color.player });
-    Draw.text(g, TXT.rotateSub, W / 2, H / 2 + 160, 18, CFG.color.dim, { spacing: 4 });
+    Draw.text(g, TXT.rotate, w / 2, h / 2 + 24 * u, Math.round(6.4 * u), CFG.color.text, { spacing: u, glow: 3 * u, glowColor: CFG.color.player });
+    Draw.text(g, TXT.rotateSub, w / 2, h / 2 + 33 * u, Math.round(3.4 * u), CFG.color.dim, { spacing: 0.6 * u });
   }
 
   // ============================================================ API ==
@@ -2745,23 +2796,24 @@ const UI = (() => {
     if (cur.update) cur.update(dt);
   }
   function keys() {
-    if (curName === 'game' && G.st.mode === 'play') return;          // no jogo, as teclas são do jogador
-    if (cur.key && Input.pressed('ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Enter', 'Space', 'Escape', 'Tab', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS')) {
-      for (const c of ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Enter', 'Space', 'Escape', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'Tab']) {
-        if (Input.pressed(c) && cur.key(c)) return;
-      }
+    const jogo = curName === 'game';
+    if (jogo && G.st.mode === 'play') return;                       // jogando, as teclas são do jogador
+    const fila = Input.nav.slice();
+    for (const c of fila) {
+      if (cur !== screens[curName] || trans.dir) return;
+      if (cur.key && cur.key(c)) continue;
+      if (c === 'ArrowUp' || c === 'KeyW') moveFocus(0, -1);
+      else if (c === 'ArrowDown' || c === 'KeyS' || c === 'Tab') moveFocus(0, 1);
+      else if (c === 'ArrowLeft' || c === 'KeyA') moveFocus(-1, 0);
+      else if (c === 'ArrowRight' || c === 'KeyD') moveFocus(1, 0);
+      else if (c === 'Enter' || c === 'Space') { const bs = screenButtons(); click(cur.focus && bs.includes(cur.focus) ? cur.focus : bs[0]); if (jogo) return; }
+      else if (c === 'Escape' && cur.back && !jogo) cur.back();      // no jogo, Esc/P quem trata é o próprio jogo
     }
-    if (Input.pressed('ArrowUp', 'KeyW')) moveFocus(0, -1);
-    else if (Input.pressed('ArrowDown', 'KeyS', 'Tab')) moveFocus(0, 1);
-    else if (Input.pressed('ArrowLeft', 'KeyA')) moveFocus(-1, 0);
-    else if (Input.pressed('ArrowRight', 'KeyD')) moveFocus(1, 0);
-    else if (Input.pressed('Enter', 'Space')) { const bs = screenButtons(); click(cur.focus && bs.includes(cur.focus) ? cur.focus : bs[0]); }
-    else if (Input.pressed('Escape') && cur.back) cur.back();
   }
   function draw(g) {
     cur.draw(g);
     if (trans.a > 0) { g.fillStyle = `rgba(2,2,6,${smooth(clamp(trans.a, 0, 1))})`; g.fillRect(0, 0, W, H); }
-    if (rotateNeeded()) drawRotate(g);
+    if (rotateNeeded()) drawRotate();
     if (G.debugFps) Draw.text(g, Math.round(UI.fps) + ' FPS · ' + FX.count + ' P', 16, H - 16, 12, '#ffff66', { align: 'left', spacing: 1 });
   }
   // ponteiro (mouse, toque, caneta) em coordenadas lógicas
@@ -2828,6 +2880,7 @@ function boot() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
+  window.addEventListener('storage', (e) => { if (e.key === CFG.storageKey) Store.merge(Store.readDisk()); });
   window.addEventListener('resize', () => View.resize());
   window.addEventListener('orientationchange', () => setTimeout(() => View.resize(), 150));
   setInterval(() => Audio.tick(), 40);                            // frame lento não atrasa nota
@@ -2841,7 +2894,8 @@ function boot() {
     Audio.tick();
     UI.update(dt);
     FX.update(dt);
-    View.begin(); UI.draw(View.ctx); View.end();
+    View.begin();
+    try { UI.draw(View.ctx); } finally { View.end(); }
     Input.endFrame();
   }
   requestAnimationFrame(frame);
@@ -2858,11 +2912,13 @@ const debug = {
       sessionAttempts: s.sessionAttempts, buttons: (UI.screens[UI.name].buttons || []).map(b => ({ label: typeof b.label === 'function' ? b.label() : b.label, x: b.x, y: b.y, w: b.w, h: b.h })) };
   },
   play(level, practice) { UI.enter('game', { level, practice: !!practice }); },
+  // calcula o caminho (trava a página uns segundos) e recomeça a tentativa já no compasso do caminho
   autoplay(on) {
     const s = UI.game.st;
     if (!on) { s.autoplay = null; return true; }
-    const r = Solver.prove(s.C, { from: s.run.start });
-    s.autoplay = r.ok ? { from: s.run.start, path: r.path } : null;
+    const from = s.practice ? s.C.checkpoints[s.cp] : 0, r = Solver.prove(s.C, { from });
+    s.autoplay = r.ok ? { from, path: r.path } : null;
+    if (r.ok) UI.game.restart();
     return r.ok;
   },
   god(on) { UI.game.st.run.god = !!on; UI.game.god = !!on; },
