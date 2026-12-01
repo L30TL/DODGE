@@ -10,7 +10,7 @@ const PASTA = process.argv[2] || os.tmpdir();
   const erros = [];
   page.on('pageerror', e => erros.push(e.message));
   page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
-  const url = (process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/';
+  const url = (process.env.DODGE_URL || 'http://127.0.0.1:8000/classico') + '/';
   // save antigo (v2) de quem já jogava, posto antes de o jogo carregar
   await page.addInitScript(() => {
     if (sessionStorage.getItem('pronto')) return;
