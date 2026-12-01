@@ -3,7 +3,7 @@
 Cada bug: como reproduzir, causa, correção e o teste que impede ele de voltar.
 Status: **aberto** · **corrigido** (com versão/commit).
 
-B01–B28 são da **versão clássica** (hoje em `classico/`). Os do DODGE neon (`index.html`) começam em N01.
+Os B são do Dodge (o clássico, em pixel art — o jogo principal). Os N01–N04 são do experimento neon, arquivado em `neon/`.
 
 ## N01 — Esc na pausa retomava e pausava de novo no mesmo frame · corrigido (1.0.0)
 - **Reproduzir:** pausar com Esc e apertar Esc de novo: a música recomeçava e parava; o jogo continuava pausado.
@@ -27,7 +27,7 @@ Lições da versão clássica aplicadas no neon desde o início: morrer depois d
 
 ---
 
-## Versão clássica
+## Dodge (clássico)
 
 Encontrados na auditoria da Etapa 0 (17/11/2026). "Sonda" = teste de navegador que reproduziu o bug.
 

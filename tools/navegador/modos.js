@@ -10,7 +10,7 @@ const PASTA = process.argv[2] || os.tmpdir();
   const erros = [];
   page.on('pageerror', e => erros.push(e.message));
   page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
-  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000/classico') + '/'); await page.waitForTimeout(300);
+  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/'); await page.waitForTimeout(300);
   await page.mouse.click(480, 270); await page.waitForTimeout(400);
   const falhas = [];
   const conferir = (ok, msg) => { console.log((ok ? 'ok   ' : 'FALHOU ') + msg); if (!ok) falhas.push(msg); };

@@ -9,7 +9,7 @@ const path = require('path'), os = require('os');
   const erros = [];
   page.on('pageerror', e => erros.push(e.message));
   page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
-  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000/classico') + '/?debug=1');
+  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/?debug=1');
   await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(300);
   await page.mouse.click(480, 270); await page.waitForTimeout(600);
   await page.evaluate(() => { Debug.invencivel = true; Game.jogar(Levels.LABORATORIO); });

@@ -1,11 +1,10 @@
 {
   "name": "dodge",
   "private": true,
-  "description": "DODGE — neon rhythm dodge. Jogo de navegador num index.html único (Canvas 2D + Web Audio).",
+  "description": "Dodge — desvie no ritmo. Jogo de navegador em HTML5 Canvas + JavaScript puro.",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "provar": "node tools/provar-fases.js",
-    "test:classico": "cd classico && node --test",
-    "verificar:classico": "node classico/tools/verificar-fases.js"
+    "verificar": "node tools/verificar-fases.js",
+    "test:neon": "node --test neon/tests/*.test.js"
   }
 }

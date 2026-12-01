@@ -7,7 +7,7 @@ const { chromium, devices } = require('playwright');
 const path = require('path'), os = require('os');
 const PASTA = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : os.tmpdir();
 const RAPIDO = process.argv.includes('--rapido');
-const URL = (process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/';
+const URL = (process.env.DODGE_URL || 'http://127.0.0.1:8000/neon') + '/';
 const falhas = [];
 const ok = (c, msg) => { console.log((c ? 'ok    ' : 'FALHOU ') + msg); if (!c) falhas.push(msg); };
 const espera = (ms) => new Promise(r => setTimeout(r, ms));
