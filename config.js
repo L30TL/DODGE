@@ -9,7 +9,7 @@
 // =============================================================================
 
 const CONFIG = {
-  versao: '0.8.0-dev',     // versão do jogo (aparece na tela inicial e no registro de erros)
+  versao: '0.9.0-dev',     // versão do jogo (aparece na tela inicial e no registro de erros)
 
   // ---------------------------------------------------------------- tela -----
   tela: {
@@ -95,6 +95,8 @@ const CONFIG = {
     yMinCima: 34,           // px — o chefe "em cima" nunca sobe mais que isso (não cobre a barra de %)
     tremidaDerrota: 6,      // px — tremida quando o chefe explode
     flashDerrota: 0.35,     // 0–1 — flash roxo quando o chefe explode
+    tremidaFase: 3,         // px — tremida quando o chefe passa pra próxima fase (a cada 1/3 da vida)
+    velFaisca: 220,         // px/s — faíscas saindo do chefe quando um ataque começa
   },
 
   // ------------------------------------------------------------ ataques ------
@@ -158,6 +160,18 @@ const CONFIG = {
     calibracaoToques: 8,    // toques válidos pra fechar a calibração
     calibracaoCompensacaoMs: 15, // ms — atraso típico do toque/tecla, descontado da calibração
     paradoMax: 0.3,         // s — se o áudio ficar parado (iPhone interrompeu) mais que isso, o jogo pausa e pede um toque
+    // mixagem (mesmo estilo chiptune, mais acabamento): estéreo leve, melodia em 2 camadas, clique no bumbo,
+    // arpejo/baixo "respirando" no bumbo e um master que não chia no alto-falante do celular
+    mixagem: {
+      panArpejo: -0.28, panEco: 0.35, panChimbal: 0.25, panPrato: -0.2, panCaixa: 0.06,   // -1 esquerda, 1 direita
+      camada: 0.32,         // volume da 2ª camada da melodia
+      desafinar: 9,         // cents — o quanto a 2ª camada é desafinada (som mais cheio)
+      clique: 0.07,         // volume do clique no ataque do bumbo
+      ducking: 0.74,        // arpejo e baixo caem pra isso no bumbo...
+      duckRetorno: 0.05,    // ...e voltam com essa constante de tempo (s)
+      corteGrave: 35,       // Hz — corta o grave que alto-falante nenhum toca
+      agudoFreq: 7000, agudoGanho: -2.5,   // Hz, dB — amacia o chiado das ondas de pulso
+    },
   },
 
   // ------------------------------------------------------------ progresso ----

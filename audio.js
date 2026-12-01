@@ -20,6 +20,7 @@ const Sound = (() => {
   let vozes = null, vibrato = null, eco = null;
   const paramsMusica = [];   // todos os parâmetros automatizados pela música (pra cancelar no restart)
   const envsMusica = [];     // envelopes de volume da música
+  const duckers = [];        // ganhos que abaixam um pouco a cada bumbo (arpejo e baixo)
   const ondas = {};          // cache de ondas de pulso por duty
   let bufRuido = null;
 
@@ -417,17 +418,31 @@ const Sound = (() => {
     compressor.connect(mestre); mestre.connect(ctx.destination);
     volMusica = ctx.createGain(); volMusica.connect(compressor);
     volEfeitos = ctx.createGain(); volEfeitos.connect(compressor);
-    portao = ctx.createGain(); portao.gain.value = 0; portao.connect(volMusica);
+    portao = ctx.createGain(); portao.gain.value = 0;
+    // master da música: corta o grave inútil e amacia o chiado das ondas de pulso (alto-falante de celular)
+    const MX = CONFIG.audio.mixagem;
+    const corte = ctx.createBiquadFilter(); corte.type = 'highpass'; corte.frequency.value = MX.corteGrave;
+    const agudo = ctx.createBiquadFilter(); agudo.type = 'highshelf'; agudo.frequency.value = MX.agudoFreq; agudo.gain.value = MX.agudoGanho;
+    portao.connect(corte); corte.connect(agudo); agudo.connect(volMusica);
+    // estéreo leve: cada voz no seu lugar (navegador sem StereoPanner: fica tudo no meio)
+    const lado = (no, p) => {
+      if (!p || !ctx.createStereoPanner) { no.connect(portao); return; }
+      const sp = ctx.createStereoPanner(); sp.pan.value = p; no.connect(sp); sp.connect(portao);
+    };
 
     bufRuido = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = bufRuido.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ruido = ctx.createBufferSource(); ruido.buffer = bufRuido; ruido.loop = true; ruido.start();
 
-    const voz = (fonte, extras) => {
+    // op: { pan (-1 a 1), duck (abaixa um pouco a cada bumbo) }
+    const voz = (fonte, extras, op) => {
       const env = ctx.createGain(); env.gain.value = 0;
       const vol = ctx.createGain(); vol.gain.value = 0.2;
-      fonte.connect(env); env.connect(vol); vol.connect(portao);
+      fonte.connect(env); env.connect(vol);
+      let saida = vol;
+      if (op && op.duck) { const d = ctx.createGain(); d.gain.value = 1; vol.connect(d); saida = d; duckers.push(d.gain); }
+      lado(saida, op && op.pan);
       paramsMusica.push(env.gain); envsMusica.push(env.gain);
       return Object.assign({ env, vol }, extras || {});
     };
@@ -440,28 +455,35 @@ const Sound = (() => {
     const filtro = (tipo, f, q) => { const b = ctx.createBiquadFilter(); b.type = tipo; b.frequency.value = f; b.Q.value = q || 0.7; return b; };
 
     const oLider = osc('pulso'), oHarm = osc('pulso'), oBaixo = osc('triangle'), oBumbo = osc('sine'), oCaixaTom = osc('triangle');
+    // melodia "cheia": uma 2ª onda de pulso levemente desafinada, bem baixinha, no mesmo envelope
+    const oLider2 = osc('pulso'); oLider2.detune.value = MX.desafinar;
+    const camada = ctx.createGain(); camada.gain.value = MX.camada;
     vozes = {
-      lider: voz(oLider, { o: oLider, ultimaFreq: 0, adsr: [0.004, 0.12, 0.65, 0.03] }),
-      harmonia: voz(oHarm, { o: oHarm, ultimaFreq: 0, adsr: [0.002, 0.06, 0.4, 0.02] }),
-      baixo: voz(oBaixo, { o: oBaixo, ultimaFreq: 0, adsr: [0.004, 0.05, 0.85, 0.02] }),
+      lider: voz(oLider, { o: oLider, o2: oLider2, ultimaFreq: 0, adsr: [0.004, 0.12, 0.65, 0.03] }),
+      harmonia: voz(oHarm, { o: oHarm, ultimaFreq: 0, adsr: [0.002, 0.06, 0.4, 0.02] }, { pan: MX.panArpejo, duck: true }),
+      baixo: voz(oBaixo, { o: oBaixo, ultimaFreq: 0, adsr: [0.004, 0.05, 0.85, 0.02] }, { duck: true }),
       bumbo: voz(oBumbo, { o: oBumbo }),
     };
+    oLider2.connect(camada); camada.connect(vozes.lider.env);
+    // bumbo com um "clique" curtinho no ataque (mais punch, sem mudar o timbre)
+    const fClique = filtro('highpass', 2500); ruido.connect(fClique);
+    vozes.clique = voz(fClique);
     // caixa: ruído em banda + um tom curto
     const fCaixa = filtro('bandpass', 1800, 0.8); ruido.connect(fCaixa);
-    vozes.caixa = voz(fCaixa);
+    vozes.caixa = voz(fCaixa, null, { pan: MX.panCaixa });
     const envTom = ctx.createGain(); envTom.gain.value = 0;
     oCaixaTom.connect(envTom); envTom.connect(vozes.caixa.vol);
     paramsMusica.push(envTom.gain); envsMusica.push(envTom.gain);
     vozes.caixa.tom = oCaixaTom; vozes.caixa.envTom = envTom;
     const fHat = filtro('highpass', 7000); ruido.connect(fHat);
-    vozes.chimbal = voz(fHat);
+    vozes.chimbal = voz(fHat, null, { pan: MX.panChimbal });
     const fPrato = filtro('highpass', 3500); ruido.connect(fPrato);
-    vozes.prato = voz(fPrato);
+    vozes.prato = voz(fPrato, null, { pan: MX.panPrato });
 
     // vibrato na melodia
     const lfo = ctx.createOscillator(); lfo.frequency.value = 5.5; lfo.start();
     const prof = ctx.createGain(); prof.gain.value = 0;
-    lfo.connect(prof); prof.connect(oLider.detune);
+    lfo.connect(prof); prof.connect(oLider.detune); prof.connect(oLider2.detune);
     paramsMusica.push(prof.gain);
     vibrato = prof;
 
@@ -471,7 +493,7 @@ const Sound = (() => {
     const fEco = filtro('lowpass', 2600);
     const realim = ctx.createGain(); realim.gain.value = 0.32;
     vozes.lider.vol.connect(envio); envio.connect(atraso); atraso.connect(fEco); fEco.connect(realim);
-    realim.connect(atraso); fEco.connect(portao);
+    realim.connect(atraso); lado(fEco, MX.panEco);              // o eco sai um pouco pro lado
     eco = { envio, atraso };
   }
 
@@ -500,14 +522,15 @@ const Sound = (() => {
     const v = vozes[ev.voz];
     switch (ev.voz) {
       case 'lider': case 'harmonia': case 'baixo': {
-        const f = v.o.frequency;
-        if (ev.deslize && v.ultimaFreq) {
-          f.setValueAtTime(v.ultimaFreq, t);
-          f.exponentialRampToValueAtTime(ev.f, t + Math.min(0.07, dur * 0.5));
-        } else f.setValueAtTime(ev.f, t);
-        if (ev.arp) {
-          const passoArp = 1 / 40;
-          for (let k = 1; k * passoArp < dur - 0.01; k++) f.setValueAtTime(ev.arp[k % ev.arp.length], t + k * passoArp);
+        for (const f of v.o2 ? [v.o.frequency, v.o2.frequency] : [v.o.frequency]) {
+          if (ev.deslize && v.ultimaFreq) {
+            f.setValueAtTime(v.ultimaFreq, t);
+            f.exponentialRampToValueAtTime(ev.f, t + Math.min(0.07, dur * 0.5));
+          } else f.setValueAtTime(ev.f, t);
+          if (ev.arp) {
+            const passoArp = 1 / 40;
+            for (let k = 1; k * passoArp < dur - 0.01; k++) f.setValueAtTime(ev.arp[k % ev.arp.length], t + k * passoArp);
+          }
         }
         v.ultimaFreq = ev.f;
         const [a, d, s, r] = v.adsr;
@@ -527,6 +550,10 @@ const Sound = (() => {
         v.o.frequency.setValueAtTime(165, t);
         v.o.frequency.exponentialRampToValueAtTime(42, t + Math.min(0.12, dur));
         percussao(v.env.gain, t, dur, 1.0 * ev.vel);
+        percussao(vozes.clique.env.gain, t, 0.008, ev.vel);
+        // arpejo e baixo abaixam um tiquinho no bumbo e voltam (o groove "respira")
+        const MX = CONFIG.audio.mixagem;
+        for (const d of duckers) { d.setTargetAtTime(MX.ducking, t, 0.002); d.setTargetAtTime(1, t + 0.012, MX.duckRetorno); }
         break;
       }
       case 'caixa': {
@@ -546,11 +573,13 @@ const Sound = (() => {
     const tb = m.timbre;
     vozes.lider.o.setPeriodicWave(ondaPulso(tb.lider.duty));
     vozes.harmonia.o.setPeriodicWave(ondaPulso(tb.harmonia.duty));
+    vozes.lider.o2.setPeriodicWave(ondaPulso(tb.lider.duty));
     vozes.lider.vol.gain.setValueAtTime(tb.lider.vol, t);
     vozes.harmonia.vol.gain.setValueAtTime(tb.harmonia.vol, t);
     vozes.baixo.vol.gain.setValueAtTime(tb.baixo.vol, t);
     const vb = tb.bateria.vol;
     vozes.bumbo.vol.gain.setValueAtTime(0.5 * vb, t);
+    vozes.clique.vol.gain.setValueAtTime(CONFIG.audio.mixagem.clique * vb, t);
     vozes.caixa.vol.gain.setValueAtTime(0.32 * vb, t);
     vozes.chimbal.vol.gain.setValueAtTime(0.16 * vb, t);
     vozes.prato.vol.gain.setValueAtTime(0.12 * vb, t);
@@ -654,9 +683,20 @@ const Sound = (() => {
       const tc = agora + Math.min(0.03, Math.max(0.03, CONFIG.audio.atrasoInicio) * 0.5);
       for (const p of paramsMusica) p.cancelScheduledValues(tc);
       for (const p of envsMusica) p.setValueAtTime(0, tc);
+      for (const p of duckers) { p.cancelScheduledValues(tc); p.setValueAtTime(1, tc); }
     },
 
     tocando() { return toc.tocando; },
+    // pra testes: quanto o compressor do master está segurando agora (dB, negativo) — mixagem quente demais = muito negativo
+    _reducao() { return compressor ? compressor.reduction : 0; },
+    // pra testes: pico da saída agora (0–1; 1 ou mais = estourando)
+    _pico() {
+      if (!ctx) return 0;
+      if (!API._an) { API._an = ctx.createAnalyser(); API._an.fftSize = 2048; mestre.connect(API._an); API._buf = new Float32Array(2048); }
+      API._an.getFloatTimeDomainData(API._buf);
+      let p = 0; for (const v of API._buf) p = Math.max(p, Math.abs(v));
+      return p;
+    },
     // pra testes: âncora atual da música e o relógio cru
     _estado() { return { ancoraCtx: toc.ancoraCtx, ancoraPos: toc.ancoraPos, vel: toc.vel, idx: toc.idx, ctxT: ctx ? ctx.currentTime : 0, agora: API.agora() }; },
     musicaAtual() { return toc.musica ? toc.musica.id : null; },

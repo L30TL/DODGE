@@ -2,6 +2,33 @@
 
 O que mudou em cada versão. Bugs com número (B01…) estão detalhados em `BUGS.md`.
 
+## 0.9.0-dev — Overhaul, Sessão 8: fim da Etapa 2 (17/11/2026)
+
+### Perigos novos
+- **Laser que gira** (campo GIRO), **serra** que quica nas paredes, **bloco** que cai e vira chão, **zonas PARE** (morre quem se mexe dentro) e **MOVA** (morre quem para dentro), com forma e cor bem diferentes, e **teleporte** (par de portais).
+- **Labirinto vivo**: paredes de labirinto entram por um lado e andam uma casa a cada passo da música (deslizam no tempo forte e param). Cada linha tem um buraco e sempre existe caminho; o buraco nunca pula mais do que dá pra andar num passo. VARIAÇÃO sorteia outro labirinto.
+
+### Caixa e câmera
+- A caixa **anda pela tela** e vira **círculo** ou **triângulo** (a alma fica presa na forma nova; o contorno tracejado avisa antes).
+- **Câmera**: zoom, tremida forte e **cores invertidas** no "drop". Com "reduzir flashes e tremida", o zoom fica bem mais leve e as cores não invertem. O mouse continua 1:1 com zoom, e o toque do escudo acha o lado certo com a caixa fora do centro.
+
+### Chefes
+- Criatura fora da caixa (em cima, à esquerda ou à direita), com o olho seguindo a alma. A **barra de vida esvazia com a música**; a cada terço ele entra numa fase nova (mais bravo, chifres maiores, vermelho no fim), solta faíscas quando um ataque começa e **explode** no fim do evento.
+
+### Mapa musical
+- Editor: **ESPALHAR NAS NOTAS** (botão de nota no inspetor ou tecla **E**) copia o ataque selecionado pra cada nota da voz do ímã — bumbo, caixa, melodia ou a grade — nos próximos 2 compassos. Na melodia, a **posição segue a altura da nota**.
+- No jogo, a borda da caixa e o equalizador pulam no **bumbo e na caixa de verdade** da música (sem bateria, fica só um respiro na batida).
+
+### Áudio (mesmo estilo, mais acabamento)
+- Estéreo leve (arpejo e eco pros lados; bumbo, baixo e melodia no meio), melodia em duas camadas levemente desafinadas, clique no ataque do bumbo, arpejo e baixo "respirando" a cada bumbo e um master que corta o grave inútil e amacia o chiado no alto-falante do celular. Som próprio pro chefe derrotado.
+
+### Editor e solver
+- Eventos novos na paleta: SERRA, BLOCO, ZONA, TELEPORTE, LABIRINTO, CÂMERA e CHEFE; a CAIXA ganhou ANDA ←→ / ↑↓ e FORMA.
+- O solver entende tudo isso: serra, bloco caindo e pousado, zonas (com a média de velocidade), teleporte, forma da caixa e o labirinto (varrendo o deslize inteiro de cada passo). As 3 fases oficiais continuam **PROVADAS**.
+
+### Correções
+- Parado em cima do portal de saída, a alma ficava indo e voltando (B28).
+
 ## 0.8.0-dev — Overhaul, Sessão 7: modos da alma (17/11/2026)
 
 ### Modos da alma (trocados por portais no meio da fase)

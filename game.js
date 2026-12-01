@@ -330,10 +330,15 @@ const Game = (() => {
     while (J.iTremida < trem.length && trem[J.iTremida].t <= J.t) J.iTremida++;
     J.chefeAtaque = -9;
     J.chefesVencidos = J.comp.trilhas.chefes.filter(ch => ch.t1 <= J.t).length;
+    J.chefeFase = J.comp.trilhas.chefes.map(ch => faseChefe(ch, J.t));   // sem efeito de transição ao recomeçar
   }
+  // Fase do chefe pela vida que falta: 1 (cheio), 2 (2/3), 3 (1/3) — fica mais bravo a cada uma.
+  function vidaChefe(ch, t) { return Math.max(0, Math.min(1, 1 - (t - ch.t0) / (ch.t1 - ch.t0))); }
+  function faseChefe(ch, t) { const v = vidaChefe(ch, t); return v > 2 / 3 ? 1 : v > 1 / 3 ? 2 : 3; }
 
   function aoEventoAtaque(o) {
     const s = o.s;
+    if (J.comp.trilhas.chefes.length && tempo - J.chefeAtaque > 0.08) chefeAtirou();
     J.chefeAtaque = tempo;                    // o chefe "solta" o ataque (animação)
     if (s.som) Sound.sfx(s.som);
     if (s.tremida) tremer(s.tremida);
@@ -463,6 +468,12 @@ const Game = (() => {
       while (J.iTremida < trem.length && trem[J.iTremida].t <= J.t) tremer(trem[J.iTremida++].forca);
       const chefes = J.comp.trilhas.chefes;
       while (J.chefesVencidos < chefes.length && chefes[J.chefesVencidos].t1 <= J.t) chefeVencido(chefes[J.chefesVencidos++]);
+      for (let k = 0; k < chefes.length; k++) {
+        const ch = chefes[k];
+        if (J.t < ch.t0 || J.t >= ch.t1) continue;
+        const f = faseChefe(ch, J.t);
+        if (f > J.chefeFase[k]) { J.chefeFase[k] = f; chefeMudouFase(ch, f); }
+      }
       const r = alma.rastro[alma.rastroI]; r.x = alma.x; r.y = alma.y;
       alma.rastroI = (alma.rastroI + 1) % alma.rastro.length;
       if (alma.susto > 0) alma.susto -= dt;
@@ -868,6 +879,27 @@ const Game = (() => {
     pChefe.y += Math.round(Math.sin(tempo * 2.2) * 3);
     return pChefe;
   }
+  // O chefe passou pra próxima fase: estremece e solta faíscas.
+  function chefeMudouFase(ch, f) {
+    const p = posChefe(ch, J.corrida.est);
+    Particulas.explosao(p.x, p.y, 18, f === 3 ? PAL.perigo : PAL.roxo, 130, 0.6);
+    tremer(CONFIG.chefe.tremidaFase);
+    Sound.sfx('explosao');
+  }
+  // Ataque saindo do chefe: um rastro de faíscas dele até a caixa (só visual).
+  function chefeAtirou() {
+    const est = J.corrida.est;
+    for (const ch of J.comp.trilhas.chefes) {
+      if (J.t < ch.t0 || J.t >= ch.t1) continue;
+      const p = posChefe(ch, est), dx = CX + est.ox - p.x, dy = CY + est.oy - p.y, d = Math.max(1, Math.hypot(dx, dy));
+      const n = reduzido() ? 2 : 5, cor = faseChefe(ch, J.t) === 3 ? PAL.perigoClaro : PAL.roxo;
+      for (let k = 0; k < n; k++) {
+        const v = CONFIG.chefe.velFaisca * (0.7 + Math.random() * 0.6);
+        Particulas.emitir(p.x, p.y, dx / d * v + (Math.random() - 0.5) * 40, dy / d * v + (Math.random() - 0.5) * 40, 0.35, cor, 2, 0, 1);
+      }
+    }
+  }
+
   // A música chegou no fim do chefe: ele explode.
   function chefeVencido(ch) {
     const p = posChefe(ch, J.corrida.est);
@@ -889,16 +921,20 @@ const Game = (() => {
         x += Math.round((Math.random() * 2 - 1) * 3); y += Math.round((Math.random() * 2 - 1) * 3);
       }
       const ataque = tempo - J.chefeAtaque < 0.15;
-      const pul = J.estado === 'jogando' ? Math.round(Math.max(0, 1 - (J.batida % 1) * 4) * 2) : 0;   // pulsa na batida
-      // chifres
-      c.fillStyle = PAL.roxoEscuro;
-      for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x + s * 13, y - 10); c.lineTo(x + s * 18, y - 22 - pul); c.lineTo(x + s * 5, y - 16); c.fill(); }
+      const fase = morto ? 3 : faseChefe(ch, J.t);
+      const pul = J.estado === 'jogando' ? Math.round(Math.max(0, 1 - (J.batida % 1) * 4) * (1 + fase)) : 0;   // pulsa na batida
+      if (fase === 3 && !morto) { x += Math.round((Math.random() * 2 - 1) * 1.5); y += Math.round((Math.random() * 2 - 1) * 1.5); }
+      const escuro = fase === 1 ? PAL.roxoEscuro : PAL.perigoEscuro, corpo = fase === 3 ? PAL.perigo : PAL.roxo;
+      // chifres (crescem a cada fase)
+      c.fillStyle = escuro;
+      for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x + s * 13, y - 10); c.lineTo(x + s * (16 + fase * 2), y - 18 - fase * 2 - pul); c.lineTo(x + s * 5, y - 16); c.fill(); }
       c.beginPath(); c.arc(x, y, 20 + pul, 0, Math.PI * 2); c.fill();
-      c.fillStyle = PAL.roxo; c.beginPath(); c.arc(x, y, 18 + pul, 0, Math.PI * 2); c.fill();
+      c.fillStyle = corpo; c.beginPath(); c.arc(x, y, 18 + pul, 0, Math.PI * 2); c.fill();
       // olho que segue a alma
       const ax = naTela(alma.x, alma.y), dx = ax.x - x, dy = ax.y - y, d = Math.max(1, Math.hypot(dx, dy));
       c.fillStyle = PAL.branco; c.beginPath(); c.arc(x, y - 3, ataque ? 9 : 8, 0, Math.PI * 2); c.fill();
-      c.fillStyle = ataque ? PAL.perigo : PAL.preto; c.fillRect(Math.round(x + dx / d * 4) - 2, Math.round(y - 3 + dy / d * 4) - 2, 4, 4);
+      if (fase >= 2) { c.fillStyle = escuro; c.fillRect(Math.round(x) - 9, Math.round(y) - 12, 18, 2); }   // sobrancelha brava
+      c.fillStyle = ataque || fase === 3 ? PAL.perigo : PAL.preto; c.fillRect(Math.round(x + dx / d * 4) - 2, Math.round(y - 3 + dy / d * 4) - 2, 4, 4);
       // dentes
       c.fillStyle = PAL.branco;
       for (let k = -2; k <= 2; k++) c.fillRect(Math.round(x + k * 4) - 1, Math.round(y + 10), 2, ataque ? 4 : 2);
@@ -909,11 +945,13 @@ const Game = (() => {
   function desenharVidaChefe(c) {
     for (const ch of J.comp.trilhas.chefes) {
       if (J.t < ch.t0 - 1 || J.t >= ch.t1) continue;
-      const vida = Math.max(0, Math.min(1, 1 - (J.t - ch.t0) / (ch.t1 - ch.t0)));
+      const vida = vidaChefe(ch, J.t), fase = faseChefe(ch, J.t);
       const bwv = CONFIG.chefe.larguraVida, bx = Math.round(CX - bwv / 2), by = CONFIG.chefe.yVida;
       c.fillStyle = PAL.preto; c.fillRect(bx - 1, by - 1, bwv + 2, 6);
       c.fillStyle = PAL.roxoEscuro; c.fillRect(bx, by, bwv, 4);
-      c.fillStyle = PAL.roxo; c.fillRect(bx, by, Math.round(bwv * vida), 4);
+      c.fillStyle = fase === 3 ? PAL.perigo : PAL.roxo; c.fillRect(bx, by, Math.round(bwv * vida), 4);
+      c.fillStyle = PAL.preto;                                           // marcas das fases (1/3 e 2/3)
+      c.fillRect(bx + Math.round(bwv / 3), by, 1, 4); c.fillRect(bx + Math.round(bwv * 2 / 3), by, 1, 4);
     }
   }
 
