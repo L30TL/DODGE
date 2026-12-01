@@ -156,9 +156,10 @@ Encontrados na auditoria da Etapa 0 (17/11/2026). "Sonda" = teste de navegador q
 - **Feito:** o pool de cada fase tem o tamanho do pico dela (dezenas de objetos, não 768).
 - **Teste que impede a volta:** `tests/padroes.test.js` › o pool nunca descarta
 
-## B18 — Botões e textos pequenos no celular · aberto (planejado pra Etapa 5)
+## B18 — Botões e textos pequenos no celular · melhorado (0.10.0), resto na Etapa 5
 - **Medido:** botões de 14–22 px lógicos (≈ 19–29 px num celular de 640 px de largura) e fonte de 7 px (≈ 9 px). O recomendado pra toque é ≈ 44 px.
-- **Correção:** layout com escala de interface para telas pequenas + opção de tamanho de texto (Etapa 5).
+- **Feito (0.10.0):** o jogo preenche a tela do celular (a escala inteira só quando aproveita 90% do espaço: no iPhone 13 deitado a tela ficou ~27% maior) e os botões aceitam toque 3 px fora da borda.
+- **Falta (Etapa 5):** layout com escala de interface para telas pequenas + opção de tamanho de texto.
 
 ## B19 — Um erro no meio do desenho deixava a tela torta pra sempre · corrigido (0.2.0)
 - **Encontrado:** na Sessão 1, testando a captura de erros.
@@ -229,3 +230,10 @@ Encontrados na auditoria da Etapa 0 (17/11/2026). "Sonda" = teste de navegador q
 - **Causa:** só havia um tempo de recarga; passado o tempo, estar em cima da saída contava como entrar nela.
 - **Correção:** depois de chegar por um portal, só teleporta de novo quando sair de cima dele.
 - **Teste:** `tests/perigos.test.js` › teleporte: entrar num portal leva pro outro, sem ficar indo e voltando.
+
+## B29 — Entrar no editor sem fase aberta dava erro · corrigido (0.10.0)
+- **Encontrado:** na Sessão 9, tirando fotos do editor com um atalho errado (`Game.irPara('editor')` sem a fase).
+- **Reproduzir:** ir pra tela do editor sem nenhuma fase aberta: ele volta pra Minhas Fases e, ao sair, tenta salvar a fase aberta (que não existe) → `TypeError` em `Criadas.salvar`.
+- **Causa:** `salvarAgora()` e `Criadas.salvar()` não conferiam se havia fase.
+- **Correção:** os dois ignoram "nada" (devolvem `null`, não gravam).
+- **Teste:** `tests/criadas.test.js` › salvar sem fase nenhuma não quebra nem grava lixo (B29).

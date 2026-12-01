@@ -423,7 +423,7 @@ if (typeof UI !== 'undefined') {
       Criadas.salvar(ed.fase);
       if (!opcoes || opcoes.montar !== false) montar();
     }
-    function salvarAgora() { Criadas.salvar(ed.fase, true); }
+    function salvarAgora() { if (ed.fase) Criadas.salvar(ed.fase, true); }   // (sem fase aberta não há o que salvar: B29)
 
     function aviso(txt) { ed.msg = txt; ed.msgT = Game.tempo; }
 
@@ -1334,7 +1334,11 @@ if (typeof UI !== 'undefined') {
         Game.desenharFundo(c, tm * 92 / 60, 0.2, PAL.alma, false);
         UI.texto(c, t('editor.minhasFases'), 30, 10, { escala: 2, cor: PAL.branco, sombra: PAL.preto });
         const l = Criadas.lista();
-        if (!l.length) UI.texto(c, t('editor.nenhuma'), 240, 120, { alinhar: 'centro', cor: PAL.cinzaClaro, sombra: PAL.preto });
+        if (!l.length) {
+          UI.texto(c, t('editor.nenhuma'), 240, 96, { alinhar: 'centro', cor: PAL.branco, sombra: PAL.preto });
+          // como funciona, em 4 passos (primeira vez no editor)
+          for (let i = 0; i < 4; i++) UI.texto(c, t('editor.comoCriar.' + i), 72, 124 + i * 16, { cor: PAL.cinzaClaro, sombra: PAL.preto });
+        }
         l.slice(rolagem, rolagem + VIS).forEach((f, k) => {
           const y = CART.y + k * (CART.h + CART.gap);
           c.fillStyle = PAL.preto; c.fillRect(CART.x + 2, y + 3, CART.w, CART.h);

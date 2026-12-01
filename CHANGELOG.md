@@ -2,9 +2,56 @@
 
 O que mudou em cada versão. Bugs com número (B01…) estão detalhados em `BUGS.md`.
 
+## 0.10.0-dev — Sessão 9: Mundo 1 "Caixa" e pronto pro CrazyGames (01/12/2026)
+
+### Mundo 1 "Caixa" — 6 fases (antes eram 3)
+As fases agora vêm em **mundos** (5 fases + 1 chefe). Cada fase do Mundo 1 brinca com a caixa de um jeito, e muitos ataques nascem das **notas da música** (a altura da nota vira a posição: grave à esquerda/embaixo, aguda à direita/em cima), como no Just Shapes & Beats. No "drop" de cada música a câmera dá um soco (zoom rápido + tremida).
+
+| # | Fase | Dificuldade | Música | Ideia |
+|---|---|---|---|---|
+| 1-1 | Despertar *(refeita)* | Fácil | Despertar, 112 BPM | a caixa acorda pequenininha e abre com o arpejo; chuva nas notas, depois de lado e de baixo; na ponte a caixa cochila |
+| 1-2 | **Faísca** *(nova)* | Fácil | Faísca, 110 BPM | apresenta o ANEL: faíscas estourando nos cantos no tempo forte + chuva na melodia |
+| 1-3 | Correnteza *(refeita)* | Normal | Correnteza, 128 BPM | lasers nas notas (em pé no verso, deitados depois), lasers varrendo meia caixa, um laser girando devagar; a caixa balança na correnteza |
+| 1-4 | **Maré** *(nova)* | Fácil (respiro) | Maré, 100 BPM | ondas de balas com um vão que segue a melodia; a caixa sobe e desce; na ponte vira uma bolha com uma espiral |
+| 1-5 | Prensa *(refeita)* | Normal (era Difícil) | Prensa, 140 BPM | corredores, muros com vão e a caixa prensada no tempo forte; o arpejo da subida vira uma escada de lasers |
+| 1-6 | **Guardião** *(nova, chefe)* | Normal | Guardião, 150 BPM | o chefe chega no drop e atira anéis lá de cima; 3 fases (refrão, meio, final), cores invertidas no último drop, a caixa vira círculo e encolhe |
+
+- Mesmos ids das fases antigas: recorde, tentativas e moedas de quem já jogou continuam. A Prensa agora dá 2★ (era 3★).
+- As 6 são **provadas** pelo solver e as **18 moedas secretas** são pegáveis numa corrida que vence (verificador novo, abaixo).
+- Cartão da fase mostra "1-3 · MUNDO 1 · CAIXA" e um selo de **CHEFE**; nomes das fases em inglês (Awakening, Spark, Current, Tide, Press, Guardian).
+- Conquista nova **MUNDO 1 COMPLETO** (derrotar o Guardião): 200 moedas e libera os **chifres** (a única peça rara que estava sem conquista).
+
+### Músicas novas (chiptune, mesmo sequenciador)
+- **Faísca** (110 BPM, Lá menor) e **Guardião** (150 BPM, Mi menor), vindas do experimento neon; **Maré** (100 BPM, Fá maior), nova, calma, com o líder em pulso 50%.
+- As três também podem ser usadas no editor.
+
+### Polimento
+- Celular: o jogo preenche a tela (a escala inteira de "pixel perfeito" só é usada se aproveitar 90% do espaço) — no iPhone a tela ficou ~27% maior.
+- Botões aceitam o toque um pouco fora da borda (3 px) quando se joga com o dedo.
+- Troca de tela com dissolve em blocos de pixel.
+- "Toque pra começar" pulsa em vez de piscar.
+- O contorno tracejado de aviso da caixa só aparece quando ela **aperta** (encolher, virar círculo/triângulo) — andar pela tela ou crescer não machuca e não avisa mais.
+
+### Editor mais fácil de achar
+- Bolinha dourada no **CRIAR** enquanto o jogador (que já venceu alguma fase) não criou nenhuma.
+- Minhas Fases vazia mostra como criar em 4 passos.
+- Depois de vencer a última fase, o botão principal é **CRIAR** ("mais fases em breve! que tal criar a sua?").
+
+### Pronto pro CrazyGames (`plataforma.js`)
+- Só liga quando o jogo está hospedado no CrazyGames (ou com `?crazygames=1`); fora de lá não baixa nada.
+- SDK v3: loadingStart/Stop, gameplayStart/Stop (morrer e recomeçar ainda é jogo; pausa, vitória e menus não), happytime na vitória, anúncio *midgame* só na volta pro menu depois de ≥ 90 s jogados e ≥ 180 s do último (nunca no restart), som mudo durante o anúncio e quando o portal pede, e o jogo não pede tela cheia sozinho (o portal tem botão próprio).
+
+### Ferramentas
+- `Solver.moedas(fase)`: prova que cada moeda dá pra pegar numa corrida que vence (ida + volta na grade, e a corrida montada é jogada na simulação de verdade). `tools/verificar-fases.js` mostra e cobra as moedas.
+- Bot do debug lê o aviso do anel e da espiral (vê pra onde as balas vão antes de elas nascerem).
+- Testes: 89 no Node (+4: moedas, B29, músicas novas no editor); navegador: `tools/navegador/plataforma.js` (SDK falso).
+
+### Bugs
+- B29 — entrar no editor sem fase aberta tentava salvar "nada" e dava erro.
+
 ## 01/12/2026 — De volta ao clássico
 - O experimento **DODGE neon** (1.0.0, abaixo) foi jogado e o usuário preferiu o original em pixel art. O clássico voltou pra raiz do site e do repositório; o neon ficou arquivado em `neon/` (jogável em `/DODGE/neon/`, com testes próprios).
-- Próximo: polimento geral, level design revisado, editor melhor, Mundo 1 com muito mais fases e o jogo pronto pro CrazyGames.
+- Próximo: polimento geral, level design revisado, editor melhor, Mundo 1 com muito mais fases e o jogo pronto pro CrazyGames (feito na 0.10.0-dev, acima).
 
 ## 1.0.0 — DODGE neon (01/12/2026)
 

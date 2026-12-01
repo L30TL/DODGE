@@ -51,7 +51,7 @@ const TEXTOS = {
     chefe: 'CHEFE',
     nomesFases: { despertar: 'Despertar', faisca: 'Faísca', correnteza: 'Correnteza', mare: 'Maré', prensa: 'Prensa', guardiao: 'Guardião' },
     ganhouEstrelas: '+{n}',
-    maisFasesEmBreve: 'MAIS FASES EM BREVE!',
+    maisFasesEmBreve: 'MAIS FASES EM BREVE! QUE TAL CRIAR A SUA?',
     girarCelular: 'GIRE O CELULAR',
     jogar: 'JOGAR',
     versao: 'V{n}',
@@ -163,6 +163,10 @@ const TEXTOS = {
       nova: 'NOVA FASE',
       nomePadrao: 'MINHA FASE {n}',
       nenhuma: 'NENHUMA FASE AINDA. TOQUE EM NOVA FASE!',
+      comoCriar: ['1. ESCOLHA A MÚSICA E PONHA ATAQUES NA LINHA DO TEMPO',
+        '2. O ÍMÃ GRUDA NAS BATIDAS E NAS NOTAS DA MÚSICA',
+        '3. TOQUE EM TESTAR PRA JOGAR DE QUALQUER PONTO',
+        '4. VENÇA DO COMEÇO PRA VERIFICAR E COMPARTILHAR O CÓDIGO'],
       editar: 'EDITAR',
       duplicar: 'DUPLICAR',
       copiaDe: '{nome} (CÓPIA)',
@@ -1250,6 +1254,10 @@ UI.telas.fases = (() => {
       C.itens[2].oculto = idx === n - 1;
       C.desenhar(c, tm);
       desenharCarteira(c, 324, 10);
+      // CRIAR: bolinha dourada enquanto o jogador ainda não criou nenhuma fase (o editor é fácil de achar)
+      if (!Criadas.lista().length && Save.dados.stats.vitorias > 0 && Math.floor(tm * 2) % 2 === 0) {
+        c.fillStyle = PAL.ouro; c.fillRect(389, 3, 6, 6); c.fillStyle = PAL.preto; c.fillRect(391, 5, 2, 2);
+      }
       // bolinha no MISSÕES: tem recompensa esperando
       const m = Save.dados.missoes;
       if (m.diarias.concat(m.semanais).some(x => x.prog >= x.alvo && !x.pega) && Math.floor(tm * 3) % 2 === 0) {

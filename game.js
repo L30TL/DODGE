@@ -662,8 +662,11 @@ const Game = (() => {
       return;
     }
     const prox = Levels.proxima(J.fase.id);
-    const pri = C.botao({ x: pX + 70, y: 198, w: 160, h: 20, texto: prox ? t('proxima') : t('fases'), primario: true, cor: PAL.ouro,
-      acao: () => { if (prox) jogar(prox); else irPara(J.voltar); } });
+    // venceu a última fase oficial: o convite é pro editor (criar a sua)
+    const ultima = !prox && !J.fase.criada && !!Levels.porId(J.fase.id) && !J.fase.debug;
+    const pri = C.botao({ x: pX + 70, y: 198, w: 160, h: 20, texto: prox ? t('proxima') : ultima ? t('criar') : t('fases'),
+      icone: ultima ? Sprites.desenho('lapis', PAL.preto) : undefined, primario: true, cor: PAL.ouro,
+      acao: () => { if (prox) jogar(prox); else if (ultima) irPara('criadas'); else irPara(J.voltar); } });
     C.botao({ x: pX + 24, y: 226, w: 120, h: 16, texto: t('repetir'), icone: Sprites.desenho('repetir', PAL.branco),
       acao: () => { J.textoMorte = null; J.controles.limpar(); comecarTentativa(); } });
     C.botao({ x: pX + 156, y: 226, w: 120, h: 16, texto: t('fases'), icone: Sprites.desenho('lista', PAL.branco),

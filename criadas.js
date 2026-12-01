@@ -228,6 +228,7 @@ const Criadas = (() => {
 
     // Guarda a fase (cópia limpa). Grava daqui a pouco, juntando mudanças seguidas.
     salvar(fase, naHora) {
+      if (!fase || typeof fase !== 'object') return null;
       const f = limparFase(Object.assign({}, fase, { editada: Math.max(C.agora(), num(fase.editada) + 1) }));
       if (!f) return null;
       const i = C.dados.fases.findIndex(x => x.id === f.id);
