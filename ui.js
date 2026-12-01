@@ -46,6 +46,10 @@ const TEXTOS = {
     tentativas: 'TENTATIVAS: {n}',
     raspoes: 'RASPÕES: {n}',
     completa: 'COMPLETA!',
+    mundoN: 'MUNDO {n} · {nome}',
+    mundos: { caixa: 'CAIXA' },
+    chefe: 'CHEFE',
+    nomesFases: { despertar: 'Despertar', faisca: 'Faísca', correnteza: 'Correnteza', mare: 'Maré', prensa: 'Prensa', guardiao: 'Guardião' },
     ganhouEstrelas: '+{n}',
     maisFasesEmBreve: 'MAIS FASES EM BREVE!',
     girarCelular: 'GIRE O CELULAR',
@@ -136,6 +140,7 @@ const TEXTOS = {
       primeiraVitoria: { nome: 'PRIMEIRA VITÓRIA', desc: 'VENÇA UMA FASE' },
       correnteza: { nome: 'CONTRA A CORRENTE', desc: 'VENÇA CORRENTEZA' },
       prensa: { nome: 'PRENSADO', desc: 'VENÇA PRENSA' },
+      guardiao: { nome: 'MUNDO 1 COMPLETO', desc: 'DERROTE O GUARDIÃO' },
       raspoes100: { nome: 'NA TRAVE', desc: 'RASPE 100 VEZES' },
       raspoes1000: { nome: 'MESTRE DO RASPÃO', desc: 'RASPE 1000 VEZES' },
       combo5: { nome: 'COMBO!', desc: 'FAÇA UM COMBO DE RASPÃO ×5' },
@@ -223,7 +228,7 @@ const TEXTOS = {
         invalido: 'CÓDIGO ESTRAGADO', navegador: 'ESTE NAVEGADOR NÃO ABRE ESSE CÓDIGO' },
       ima: 'ÍMÃ: {modo}',
       imas: { q: '1/4', m: '1/2', b: 'BATIDA', bumbo: 'BUMBO', caixa: 'CAIXA', melodia: 'MELODIA', livre: 'LIVRE' },
-      musicas: { despertar: 'DESPERTAR', correnteza: 'CORRENTEZA', prensa: 'PRENSA' },
+      musicas: { despertar: 'DESPERTAR', faisca: 'FAÍSCA', correnteza: 'CORRENTEZA', mare: 'MARÉ', prensa: 'PRENSA', guardiao: 'GUARDIÃO' },
       secoes: { intro: 'INTRO', verso: 'VERSO', verso2: 'VERSO', pre: 'PRÉ', refrao: 'REFRÃO', ponte: 'PONTE',
         final: 'FINAL', fim: 'FIM', quebra: 'QUEBRA', sobe: 'SUBIDA', menu: 'MENU' },
       tipos: { chuva: 'CHUVA', fogo: 'FOGO CRUZADO', laser: 'LASER', paredes: 'PAREDES', espiral: 'ESPIRAL',
@@ -720,6 +725,13 @@ const UI = {
 
   texto(ctx, str, x, y, op) { return Fonte.desenhar(ctx, str, x, y, op); },
   largura(str, escala) { return Fonte.largura(str, escala); },
+  // Nome da fase no idioma do jogo (as oficiais têm nome traduzido; criadas usam o nome do autor).
+  nomeFase(f) {
+    if (!f) return '';
+    if (f.criada || f.debug || !Levels.porId(f.id)) return f.nome;
+    const n = t('nomesFases.' + f.id);
+    return n === 'nomesFases.' + f.id ? f.nome : n;
+  },
 
   // Painel retangular com borda em pixel.
   painel(ctx, x, y, w, h, op) {
@@ -999,7 +1011,7 @@ class Controles {
 
 // Tenta tela cheia + paisagem no celular (só funciona dentro de um toque).
 function tentarTelaCheia() {
-  if (!Input.temToque()) return;
+  if (!Input.temToque() || !Plataforma.podeTelaCheia()) return;
   try {
     const el = document.documentElement;
     const p = (el.requestFullscreen && el.requestFullscreen({ navigationUI: 'hide' })) ||
@@ -1131,8 +1143,17 @@ UI.telas.fases = (() => {
     UI.painel(c, x, y, CART.w, CART.h, { fundo: PAL.fundo2, borda: reg.vitorias > 0 ? PAL.ouro : PAL.branco });
     c.fillStyle = cor; c.fillRect(x + 1, y + 1, CART.w - 2, 3);
     UI.sprite(c, Sprites.iconeDificuldade(f.dificuldade), x + 14, y + 16, 3);
-    UI.texto(c, f.nome, x + 68, y + 20, { escala: 2, cor: PAL.branco });
-    UI.texto(c, t('dificuldades.' + f.dificuldade), x + 68, y + 42, { cor });
+    // mundo e número da fase ("1-3 · MUNDO 1 · CAIXA")
+    const mundo = Levels.mundoDe(f.id);
+    if (mundo) UI.texto(c, Levels.numero(f.id) + '  ' + t('mundoN', { n: mundo.num, nome: t('mundos.' + mundo.id) }), x + 68, y + 10, { cor: PAL.cinzaClaro });
+    UI.texto(c, UI.nomeFase(f), x + 68, y + 22, { escala: 2, cor: PAL.branco });
+    const wDif = UI.texto(c, t('dificuldades.' + f.dificuldade), x + 68, y + 44, { cor });
+    if (Levels.ehChefe(f.id)) {
+      // selo de CHEFE (pisca devagar)
+      const sx = x + 68 + (wDif || UI.largura(t('dificuldades.' + f.dificuldade), 1)) + 8, sw = UI.largura(t('chefe'), 1) + 8;
+      c.fillStyle = PAL.roxo; c.fillRect(sx, y + 42, sw, 11);
+      UI.texto(c, t('chefe'), sx + 4, y + 44, { cor: Math.floor(Game.tempo * 2) % 2 ? PAL.branco : PAL.ouro });
+    }
     // estrelas que a fase dá
     const est = Levels.estrelasDe(f.dificuldade);
     const ganhou = reg.vitorias > 0;

@@ -25,6 +25,7 @@ const Progresso = (() => {
     { id: 'primeiraVitoria', moedas: 50, teste: (d) => d.stats.vitorias >= 1 },
     { id: 'correnteza', moedas: 80, teste: (d) => venceu(d, 'correnteza') },
     { id: 'prensa', moedas: 150, peca: 'cabeca.coroa', teste: (d) => venceu(d, 'prensa') },
+    { id: 'guardiao', moedas: 200, peca: 'cabeca.chifres', teste: (d) => venceu(d, 'guardiao') },   // os chifres do chefe, de troféu
     { id: 'raspoes100', moedas: 40, teste: (d) => d.stats.raspoes >= 100 },
     { id: 'raspoes1000', moedas: 150, peca: 'rastro.faiscas', teste: (d) => d.stats.raspoes >= 1000 },
     { id: 'combo5', moedas: 60, teste: (d) => d.stats.comboMax >= 5 },

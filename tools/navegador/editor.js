@@ -106,13 +106,13 @@ const PASTA = process.argv[2] || os.tmpdir();
   await foto('9-propriedades');
   await clicar(120 + 240 - 26 + 8, 56 + 48 + 7);                  // música →
   const mus = await page.evaluate(() => Criadas.lista()[0].musica);
-  conferir(mus === 'correnteza', `trocar a música (${mus})`);
+  conferir(mus === 'faisca', `trocar a música (${mus})`);
   await clicar(120 + 240 - 90 + 40, 56 + 112 + 8);                // FECHAR
   // recarrega: tudo continua lá
   await page.waitForTimeout(800);
   await page.reload(); await page.waitForTimeout(400);
   const depois = await page.evaluate(() => { const f = Criadas.lista()[0]; return { n: f.eventos.length, musica: f.musica, bpm: f.bpm }; });
-  conferir(depois.n === 3 && depois.musica === 'correnteza' && depois.bpm === 128, `depois de recarregar a fase continua igual (${JSON.stringify(depois)})`);
+  conferir(depois.n === 3 && depois.musica === 'faisca' && depois.bpm === 110, `depois de recarregar a fase continua igual (${JSON.stringify(depois)})`);
   await page.evaluate(() => Game.irPara('criadas')); await page.waitForTimeout(200);
   await foto('10-lista');
   conferir(erros.length === 0, 'nenhum erro no console' + (erros.length ? ': ' + erros.join(' | ') : ''));

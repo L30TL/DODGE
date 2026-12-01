@@ -231,6 +231,8 @@ const Patterns = (() => {
           if (ev.x !== undefined || nada) tween(tr.ox, 0, t0, dur, nada ? 0 : ev.x);
           if (ev.y !== undefined || nada) tween(tr.oy, 0, t0, dur, nada ? 0 : ev.y);
           if (ev.forma !== undefined || nada) { aviso.forma = nada ? 'retangulo' : ev.forma; degrau(tr.forma, t0, aviso.forma); }
+          // só andar pela tela é visual (os ataques andam junto): não precisa do contorno de aviso
+          aviso.soLugar = !nada && l === undefined && a === undefined && ev.forma === undefined;
           break;
         }
         case 'camera':
@@ -490,7 +492,8 @@ const Patterns = (() => {
       const ang0 = ev.ang !== undefined ? ev.ang : 90;
       const av = C.aviso(ev);
       const t0 = C.t(ev.batida), t1 = t0 + dur * C.B;
-      C.add({ k: EMISSOR, tA: t0 - av, t0, t1, tF: t1 + 0.25, x: ex, y: ey, bracos, giro, ang0, B: C.B }, ev, idx);
+      const em = C.add({ k: EMISSOR, tA: t0 - av, t0, t1, tF: t1 + 0.25, x: ex, y: ey, bracos, giro, ang0, B: C.B }, ev, idx);
+      em.balas = [];                                     // as balas que ele vai soltar (o bot do debug lê o aviso)
       const tiros = Math.max(1, Math.round(dur * cad));
       const r = tam / 2;
       for (let k = 0; k < tiros; k++) {
@@ -498,8 +501,8 @@ const Patterns = (() => {
         for (let a = 0; a < bracos; a++) {
           const ang = (ang0 + a * 360 / bracos + giro * k / cad) * Math.PI / 180;
           const vx = Math.cos(ang) * vel, vy = Math.sin(ang) * vel;
-          C.add({ k: BALA, tA: tk, t0: tk, tF: tk + tempoSaida(ex, ey, vx, vy, r, C.hw, C.hh),
-            x: ex, y: ey, vx, vy, r, hr: Math.max(1, r - CONFIG.ataques.folgaHitbox), av: null }, ev, idx);
+          em.balas.push(C.add({ k: BALA, tA: tk, t0: tk, tF: tk + tempoSaida(ex, ey, vx, vy, r, C.hw, C.hh),
+            x: ex, y: ey, vx, vy, r, hr: Math.max(1, r - CONFIG.ataques.folgaHitbox), av: null }, ev, idx));
         }
       }
     },
@@ -535,14 +538,15 @@ const Patterns = (() => {
       const giro = (ev.giro || 0) * Math.PI / 180;
       const av = C.aviso(ev);
       const t0 = C.t(ev.batida);
-      C.add({ k: ORBE, tA: t0 - av, t0, tF: t0 + 0.02, x: ex, y: ey, n, giro, raio: ev.raio || 18,
+      const orbe = C.add({ k: ORBE, tA: t0 - av, t0, tF: t0 + 0.02, x: ex, y: ey, n, giro, raio: ev.raio || 18,
         som: 'explosao', tSom: t0, tremida: CONFIG.juice.tremidaExplosao }, ev, idx);
+      orbe.balas = [];                                   // as balas do estouro (o bot do debug lê o aviso)
       const r = tam / 2;
       for (let i = 0; i < n; i++) {
         const a = giro + i * Math.PI * 2 / n;
         const vx = Math.cos(a) * vel, vy = Math.sin(a) * vel;
-        C.add({ k: BALA, tA: t0, t0, tF: t0 + tempoSaida(ex, ey, vx, vy, r, C.hw, C.hh),
-          x: ex, y: ey, vx, vy, r, hr: Math.max(1, r - CONFIG.ataques.folgaHitbox), av: null }, ev, idx);
+        orbe.balas.push(C.add({ k: BALA, tA: t0, t0, tF: t0 + tempoSaida(ex, ey, vx, vy, r, C.hw, C.hh),
+          x: ex, y: ey, vx, vy, r, hr: Math.max(1, r - CONFIG.ataques.folgaHitbox), av: null }, ev, idx));
       }
     },
 

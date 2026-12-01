@@ -150,7 +150,10 @@ const Render = (() => {
       if (!pisca && !final) continue;
       ctx.fillStyle = final ? PAL.branco : PAL.perigoClaro;
       if (a.tipo === 'caixa') {
-        const w = comp.hw * a.largura, h = comp.hh * a.altura, f = a.forma || est.forma;
+        // só avisa o que aperta: andar pela tela, crescer ou voltar a ser retângulo não machucam ninguém
+        const forma = a.forma || est.forma;
+        if (a.soLugar || (a.largura >= est.largura - 1e-6 && a.altura >= est.altura - 1e-6 && (forma === est.forma || forma === 'retangulo'))) continue;
+        const w = comp.hw * a.largura, h = comp.hh * a.altura, f = forma;
         if (f && f !== 'retangulo') {
           // forma nova (ou a de agora com outro tamanho): contorno tracejado
           ctx.save(); ctx.strokeStyle = ctx.fillStyle; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;

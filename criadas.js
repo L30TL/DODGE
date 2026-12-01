@@ -16,7 +16,7 @@ const Criadas = (() => {
   const CHAVE_BACKUP = 'dodge.criadas.backup';
   const PREFIXO_CORROMPIDO = 'dodge.criadas.corrompido.';
   const VERSAO = 1;
-  const MUSICAS = ['despertar', 'correnteza', 'prensa'];   // músicas que uma fase criada pode usar
+  const MUSICAS = ['despertar', 'faisca', 'correnteza', 'mare', 'prensa', 'guardiao'];   // músicas que uma fase criada pode usar
   // MIGRACOES[n] recebe os dados na versão n e devolve na versão n+1.
   const MIGRACOES = {};
   let pendente = null, ultimoBackup = 0;

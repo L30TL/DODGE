@@ -618,6 +618,7 @@ const Game = (() => {
     J.estado = 'vitoria';
     J.tVitoria = tempo;
     J.prog = 1;
+    if (!J.trapaca) Plataforma.feliz();
     if (J.teste) {
       // vitória no teste do editor: "do começo e sem debug" é o que conta pra verificar (Sessão 3)
       J.ganhouEstrelas = 0;
@@ -1099,7 +1100,7 @@ const Game = (() => {
     c.globalAlpha = 0.72; c.fillStyle = PAL.preto; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
     UI.painel(c, (W - 190) / 2, 52, 190, 146, { fundo: PAL.fundo2, borda: PAL.branco });
     UI.texto(c, t('pausado'), CX, 62, { escala: 2, alinhar: 'centro', cor: PAL.branco });
-    const nomePausa = J.infinito ? t('infinito') + ' · ' + tempoTxt(J.infinito.total + J.t) : J.fase.nome + ' · ' + Math.floor(J.prog * 100) + '%';
+    const nomePausa = J.infinito ? t('infinito') + ' · ' + tempoTxt(J.infinito.total + J.t) : UI.nomeFase(J.fase) + ' · ' + Math.floor(J.prog * 100) + '%';
     UI.texto(c, nomePausa, CX, 84, { alinhar: 'centro', cor: J.cor });
     if (J.avisoAudio) UI.texto(c, t('audioInterrompido'), CX, 206, { alinhar: 'centro', cor: PAL.ouro, sombra: PAL.preto });
     J.controles.desenhar(c, tempo);
@@ -1127,9 +1128,9 @@ const Game = (() => {
     UI.painel(c, pX, 17, pW, pH, { fundo: PAL.fundo2, borda: PAL.ouro });
     UI.texto(c, t('faseCompleta'), CX, 26, { escala: 2, alinhar: 'centro', cor: PAL.ouro, sombra: PAL.preto });
     const ic = Sprites.iconeDificuldade(J.fase.dificuldade);
-    const nomeW = UI.largura(J.fase.nome, 1) + 18;
+    const nomeW = UI.largura(UI.nomeFase(J.fase), 1) + 18;
     c.drawImage(ic, Math.round(CX - nomeW / 2), 44);
-    UI.texto(c, J.fase.nome, Math.round(CX - nomeW / 2) + 18, 48, { cor: J.cor });
+    UI.texto(c, UI.nomeFase(J.fase), Math.round(CX - nomeW / 2) + 18, 48, { cor: J.cor });
     // alma grande e feliz
     const pulo = Math.abs(Math.sin(tempo * 4)) * 8;
     Avatar.desenhar(c, Avatar.atual(), pX + 70, 122 - pulo, 5, { expressao: 'feliz' });
@@ -1180,6 +1181,8 @@ const Game = (() => {
     if (nome !== nomeTela || (args && args.fase)) transicao.t = 0;
     if (tela && tela.sair) tela.sair(nome);
     const anterior = nomeTela;
+    // pausa natural (saiu de uma fase pro menu): o portal pode mostrar um anúncio (plataforma.js)
+    if (anterior === 'jogo' && nome !== 'jogo') Plataforma.intervalo();
     nomeTela = nome;
     tela = telas[nome] || UI.telas[nome];
     if (!tela) throw new Error('tela não existe: ' + nome);
@@ -1204,6 +1207,8 @@ const Game = (() => {
     tempo += dt;
     frame++;
     Sound.tick();
+    // portal: jogando de verdade (morrer e recomeçar na hora ainda é jogo; pausa, vitória e menus não)
+    Plataforma.quadro(nomeTela === 'jogo' && (J.estado === 'jogando' || J.estado === 'morto' || J.estado === 'contagem'), dt);
     const dtFx = J.estado === 'morto' && tempo - J.tMorte < CONFIG.morte.congelar ? 0 : dt;
     try {
       tela.atualizar(dt);
@@ -1290,6 +1295,7 @@ const Game = (() => {
     if (girar) girar.lastChild.textContent = t('girarCelular');
     Debug.init();
     irPara('titulo');
+    Plataforma.pronto();
     requestAnimationFrame((ms) => { ultimoMs = ms; loop(ms); });
   }
 
