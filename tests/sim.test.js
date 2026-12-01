@@ -92,6 +92,31 @@ test('todas as fases oficiais são PROVADAS: o caminho do solver vence a simula�
   }
 });
 
+test('moedas: o solver só aceita moeda que dá pra pegar numa corrida que VENCE (e prova jogando)', { timeout: 60000 }, () => {
+  const D = carregar(['config.js', 'patterns.js', 'sim.js', 'levels.js', 'solver.js']);
+  const S = D.pegar('Solver');
+  // moeda 1 dentro de um laser largo que fica ligado o tempo todo; moeda 2 livre do lado
+  const f = { id: 'moedas', bpm: 120, duracaoBatidas: 24, dificuldade: 'facil', eventos: [
+    { batida: 2, tipo: 'laser', pos: 0, orient: 'v', larg: 40, aviso: 1, dur: 20 },
+    { batida: 4, tipo: 'moeda', x: 0, y: 0.3, dur: 8, id: 0 },
+    { batida: 4, tipo: 'moeda', x: 0.6, y: -0.4, dur: 8, id: 1 },
+  ] };
+  const r = S.moedas(f);
+  assert.ok(r.vencivel);
+  assert.strictEqual(r.moedas[0].ok, false, 'moeda dentro do laser não dá pra pegar');
+  assert.ok(r.moedas[1].ok && r.moedas[1].prova, 'moeda livre: pegável e provada');
+  assert.strictEqual(r.ok, false);
+});
+
+test('todas as moedas das fases oficiais dão pra pegar numa corrida que vence', { timeout: 180000 }, () => {
+  const D = carregar(['config.js', 'patterns.js', 'sim.js', 'levels.js', 'solver.js']);
+  for (const f of D.Levels.FASES) {
+    const r = D.pegar('Solver').moedas(f);
+    for (const m of r.moedas) assert.ok(m.ok && m.prova, `${f.id}: moeda ${m.id + 1} (batida ${m.batida}) ${m.ok ? 'não provada' : 'impossível'}`);
+    assert.strictEqual(r.moedas.length, 3, `${f.id} tem ${r.moedas.length} moedas (precisa 3)`);
+  }
+});
+
 // ------------------------------------------------- modificadores da caixa --
 const fase40 = (id, eventos) => ({ id, bpm: 120, duracaoBatidas: 40, dificuldade: 'facil', eventos });   // 1 batida = 0,5 s
 const andar = (r, t0, t1, e) => { for (let t = t0; t <= t1 + 1e-9 && r.estado === 'jogando'; t += 1 / 60) r.passo(t, e); };

@@ -34,7 +34,8 @@ const Solver = (() => {
     R[ey * nx + ex] = 1;
     const rH = CONFIG.alma.raioHitbox + CONFIG.solver.margem;   // margem extra = conservador
     const PALAVRAS = (N + 31) >> 5;
-    const hist = op.caminho ? [] : null;                         // o alcançável de cada passo (pra refazer o caminho)
+    const hist = op.caminho || op.hist ? [] : null;              // o alcançável de cada passo (pra refazer o caminho)
+    const andaHist = op.hist ? [] : null;                        // em cada passo a alma podia mudar de célula? (caixa girada)
     const zonasHist = [];                                        // as zonas PARE/MOVA valendo em cada passo
     const T = Patterns.TIPOS;
     const passos = Math.ceil(comp.duracao / dt);
@@ -228,6 +229,7 @@ const Solver = (() => {
             const bits = new Uint32Array(PALAVRAS);
             for (let id = 0; id < N; id++) if (R[id]) bits[id >> 5] |= 1 << (id & 31);
             hist.push(bits);                                     // de onde dá pra partir neste passo
+            if (andaHist) andaHist.push(anda ? 1 : 0);
             zonasHist.push(zonas.length ? zonas.slice() : null);
           }
           // zonas: dentro da PARE não dá pra entrar nem sair andando; dentro da MOVA não dá pra ficar parado
@@ -293,7 +295,8 @@ const Solver = (() => {
         }
         self.resultado = { fase: fase.id, ok: morreuEm === null, morreuEm, minFrac, tMin, batidaMin: tMin / comp.B,
           pctMin: tMin / comp.duracao * 100, porBatida, avisosCurtos, specs: comp.specs.length, duracao: comp.duracao,
-          caminho: hist && morreuEm === null ? refazerCaminho(hist, bitsDe(R, PALAVRAS), nx, ny, ex, ey, g, dt, zonasHist) : null };
+          caminho: op.caminho && morreuEm === null ? refazerCaminho(hist, bitsDe(R, PALAVRAS), nx, ny, ex, ey, g, dt, zonasHist) : null,
+          grade: op.hist && morreuEm === null ? { hist, anda: andaHist, final: bitsDe(R, PALAVRAS), nx, ny, ex, ey, g, dt } : null };
         return true;
       },
     };
@@ -364,7 +367,7 @@ const Solver = (() => {
       ent.alvoX = alvo.x; ent.alvoY = alvo.y;
       r.passo(t, ent);
     }
-    return { estado: r.estado, morte: r.morte };
+    return { estado: r.estado, morte: r.morte, moedas: r.moedas.slice() };
   }
 
   // PROVA construtiva: acha um caminho e joga a fase seguindo ele. Se morrer numa teleguiada
@@ -396,6 +399,95 @@ const Solver = (() => {
     const b = buscar(fase);
     if (b.ok) return { ok: true, entradas: b.entradas, passadas: (passadas || CONFIG.solver.passadas) + 1, busca: true, analise: a };
     return { ok: false, analise: a, caminho: a.caminho, passadas: passadas || CONFIG.solver.passadas, morte: rep.morte };
+  }
+
+  // ------------------------------------------------------------- MOEDAS ---
+  // Moeda secreta só vale se a fase for vencida. Pra cada uma: existe uma corrida que VENCE e
+  // passa nela? Ida: hist[k] = onde a alma pode estar no passo k (vindo do começo). Volta:
+  // V[k] = desses, os que ainda chegam vivos no fim. A moeda dá pra pegar se, em algum passo
+  // da janela dela, sobra célula de V dentro do raio de coleta. A prova monta essa corrida e
+  // joga ela na simulação de verdade (tem que vencer E pegar a moeda).
+  // Devolve { ok, vencivel, moedas: [{ id, batida, ok, prova, em }] } (em = batida em que pega).
+  function moedas(fase) {
+    const comp = Patterns.compilar(fase, CONFIG.caixa);
+    const lista = comp.specs.filter(s => s.k === Patterns.TIPOS.MOEDA);
+    const an = Analise(fase, { hist: true });
+    an.avancar();
+    const a = an.resultado;
+    const saida = (s, ok, prova, em) => ({ id: s.id, batida: s.batida, ok, prova, em });
+    if (!a.ok || !lista.length) return { ok: a.ok, vencivel: a.ok, moedas: lista.map(s => saida(s, false, false, null)) };
+    const G = a.grade, { hist, anda, nx, ny, g, dt } = G, ex = G.ex, ey = G.ey, N = nx * ny, n = hist.length;
+    const PALAVRAS = (N + 31) >> 5;
+    const tem = (bits, id) => (bits[id >> 5] >>> (id & 31)) & 1;
+    const vizinhoEm = (m, id, i) => (i > 0 && m[id - 1]) || (i < nx - 1 && m[id + 1]) || (id >= nx && m[id - nx]) || (id + nx < N && m[id + nx]);
+    // volta: V[k] = hist[k] ∩ (V[k+1] dilatado de uma célula)
+    const V = new Array(n);
+    let cur = new Uint8Array(N), nxt = new Uint8Array(N);
+    for (let id = 0; id < N; id++) cur[id] = tem(G.final, id);
+    for (let k = n - 1; k >= 0; k--) {
+      const h = hist[k];
+      let area = 0;
+      for (let tent = 0; tent < 12 && !area; tent++) {
+        // (a caixa encolheu e empurrou a alma: o vizinho pode estar mais longe; dilata de novo)
+        if (tent > 0) { const d = cur.slice(); for (let id = 0; id < N; id++) if (!d[id] && vizinhoEm(d, id, id % nx)) cur[id] = 1; }
+        for (let id = 0; id < N; id++) {
+          if (!tem(h, id)) { nxt[id] = 0; continue; }
+          nxt[id] = cur[id] || (anda[k] && vizinhoEm(cur, id, id % nx)) ? 1 : 0;
+          area += nxt[id];
+        }
+      }
+      V[k] = bitsDe(nxt, PALAVRAS);
+      const tmp = cur; cur = nxt; nxt = tmp;
+    }
+    const cx = (id) => ((id % nx) - ex) * g, cy = (id) => (Math.floor(id / nx) - ey) * g;
+    const raio = CONFIG.moedas.raioColeta - 0.5;
+    const VIZ = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+    // o vizinho de id que está em bits (parado primeiro); se não houver (empurrão), o mais perto
+    const passo = (bits, id, livre) => {
+      const i = id % nx, j = Math.floor(id / nx);
+      for (const [di, dj] of VIZ) {
+        if ((di || dj) && !livre) continue;
+        const a2 = i + di, b2 = j + dj;
+        if (a2 >= 0 && a2 < nx && b2 >= 0 && b2 < ny && tem(bits, b2 * nx + a2)) return b2 * nx + a2;
+      }
+      let melhor = -1, d2 = Infinity;
+      for (let q = 0; q < N; q++) if (tem(bits, q)) {
+        const d = Math.abs((q % nx) - i) + Math.abs(Math.floor(q / nx) - j);
+        if (d < d2) { d2 = d; melhor = q; }
+      }
+      return melhor;
+    };
+    const resultado = lista.map(s => {
+      // (a alma está na célula de hist[k + 1] no instante k·dt: ela vale pro passo inteiro que começa ali)
+      const k0 = Math.max(1, Math.ceil(s.t0 / dt) + 1), k1 = Math.min(n - 1, Math.floor((s.tF - 1e-6) / dt) + 1);
+      const i0 = Math.max(0, Math.floor((s.x - raio) / g + ex)), i1 = Math.min(nx - 1, Math.ceil((s.x + raio) / g + ex));
+      const j0 = Math.max(0, Math.floor((s.y - raio) / g + ey)), j1 = Math.min(ny - 1, Math.ceil((s.y + raio) / g + ey));
+      // o primeiro passo da janela com célula de V dentro do raio (a mais perto da moeda)
+      let alvo = -1, kAlvo = -1;
+      for (let k = k0; k <= k1 && alvo < 0; k++) {
+        let dm = raio;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const id = j * nx + i;
+          if (!tem(V[k], id)) continue;
+          const d = Math.hypot(cx(id) - s.x, cy(id) - s.y);
+          if (d < dm) { dm = d; alvo = id; kAlvo = k; }
+        }
+      }
+      if (alvo < 0) return saida(s, false, false, null);
+      // a corrida: do começo até a moeda (pela ida) e da moeda até o fim (pela volta)
+      const cel = new Int32Array(n);
+      cel[kAlvo] = alvo;
+      for (let k = kAlvo; k > 0; k--) cel[k - 1] = passo(hist[k - 1], cel[k], anda[k - 1]);
+      for (let k = kAlvo; k < n - 1; k++) cel[k + 1] = passo(V[k + 1], cel[k], anda[k]);
+      const cam = { dt, x: new Float32Array(n), y: new Float32Array(n) };
+      for (let k = 0; k < n; k++) {
+        const c = k + 1 < n ? cel[k + 1] : passo(G.final, cel[n - 1], anda[n - 1]);
+        cam.x[k] = cx(c); cam.y[k] = cy(c);
+      }
+      const rep = repetir(fase, cam);
+      return saida(s, true, rep.estado === 'vitoria' && !!rep.moedas[s.id], +((kAlvo - 1) * dt / comp.B).toFixed(1));
+    });
+    return { ok: resultado.every(m => m.ok && m.prova), vencivel: true, moedas: resultado };
   }
 
   // ------------------------------------------------------------- BUSCA ---
@@ -553,7 +645,7 @@ const Solver = (() => {
       r.passo((q + 1) * dt, { dx: e.dx || 0, dy: e.dy || 0, local: true, pulo: !!e.pulo,
         trilho: q % Bc.quadros === 0 ? (e.trilho || 0) : 0, escudo: e.escudo !== undefined ? e.escudo : -1 });
     }
-    return { estado: r.estado, morte: r.morte };
+    return { estado: r.estado, morte: r.morte, moedas: r.moedas.slice() };
   }
 
   // Análise inteira de uma vez (testes, ferramentas).
@@ -563,5 +655,5 @@ const Solver = (() => {
     return a.resultado;
   }
 
-  return { Analise, analisar, noCaminho, repetir, provar, Busca, buscar, repetirEntradas, precisaBusca };
+  return { Analise, analisar, noCaminho, repetir, provar, moedas, Busca, buscar, repetirEntradas, precisaBusca };
 })();
