@@ -21,6 +21,8 @@ const Game = (() => {
 
   const reduzido = () => Save.config.reduzirEfeitos;
   const fxMult = () => (reduzido() ? CONFIG.juice.reduzido : 1);
+  // zoom da câmera que aparece na tela ("reduzir efeitos" deixa bem mais leve)
+  const zoomTela = () => { const z = J.corrida ? J.corrida.est.zoom || 1 : 1; return reduzido() ? 1 + (z - 1) * CONFIG.camera.zoomReduzido : z; };
   function tremer(px) { fx.tremida = Math.max(fx.tremida, px * fxMult()); }
   function flash(a, cor) { fx.flash = Math.max(fx.flash, a * fxMult()); fx.flashCor = cor || '#ffffff'; }
 
@@ -98,10 +100,12 @@ const Game = (() => {
   const poeira = [];
   for (let i = 0; i < 36; i++) poeira.push({ x: Math.random() * W, y: Math.random() * H, v: 4 + Math.random() * 10, f: Math.random() });
 
-  function desenharFundo(c, batida, energia, cor, emJogo) {
+  // notas: pulso do bumbo e da caixa da música de verdade (0–1), quando há (mapa musical)
+  function desenharFundo(c, batida, energia, cor, emJogo, notas) {
     c.fillStyle = PAL.fundo;
     c.fillRect(0, 0, W, H);
     const pulso = batida >= 0 ? Math.exp(-(batida % 1) * 5) : 0;
+    const bumbo = notas ? notas.bumbo : 0, caixaN = notas ? notas.caixa : 0;
     // grade
     const passo = 24;
     const off = Math.floor((tempo * (6 + energia * 18)) % passo);
@@ -120,8 +124,10 @@ const Game = (() => {
     // equalizador dos dois lados da caixa
     const n = 6;
     for (let i = 0; i < n; i++) {
-      const h = Math.round(6 + (12 + energia * 46) * (0.35 + 0.65 * Math.exp(-((batida + i * 0.25) % 1) * 3)) * (0.6 + 0.4 * Math.sin(i * 1.7 + batida * 0.5)));
-      c.globalAlpha = 0.18 + 0.25 * energia + 0.2 * pulso;
+      // as barras de perto da caixa pulam no bumbo; as de fora, na caixa (bateria)
+      const golpe = i < 3 ? bumbo * (1 - i * 0.2) : caixaN * (0.6 + (i - 3) * 0.2);
+      const h = Math.round(6 + (12 + energia * 46) * (0.35 + 0.65 * Math.max(golpe, 0.5 * Math.exp(-((batida + i * 0.25) % 1) * 3))) * (0.6 + 0.4 * Math.sin(i * 1.7 + batida * 0.5)));
+      c.globalAlpha = 0.18 + 0.25 * energia + 0.2 * Math.max(pulso * 0.5, golpe);
       c.fillStyle = cor;
       const xL = CX - HW - 18 - i * 10, xR = CX + HW + 13 + i * 10;
       c.fillRect(xL, CY - (h >> 1), 5, h);
@@ -160,7 +166,42 @@ const Game = (() => {
   const pega = { sessao: -1, ultX: 0, ultY: 0, alvoX: 0, alvoY: 0, reancorar: false };
   const almaEspelho = { x: 0, y: 0 };
   const dirArrasto = { x: 0, y: 0 };
-  const alvoSolver = { x: 0, y: 0 };
+  // controles dos modos da alma (pulo, troca de trilho, lado do escudo)
+  const acoes = { sessaoPulo: -1, sessaoTrilho: -1, ultX: 0, ultY: 0, trilhoTecla: 0, trilhoT: -9, tocando: false, toqueX: 0, toqueY: 0 };
+  const dirTmp = { x: 0, y: 0 };
+
+  function montarAcoes() {
+    const r = J.corrida, m = r.modo, ar = Input.arrasto();
+    entrada.pulo = false; entrada.trilho = 0; entrada.escudo = -1;
+    if (Debug.bot || Debug.caminho) return;
+    if (m === 'gravidade') {
+      // pula: ↑/W/Espaço (segurando, pula de novo ao cair, como no GD) ou cada toque novo na tela
+      entrada.pulo = Input.segurada('ArrowUp') || Input.segurada('KeyW') || Input.segurada('Space') || Input.apertou('ArrowUp', 'KeyW', 'Space');
+      if (ar.sessao !== acoes.sessaoPulo) { acoes.sessaoPulo = ar.sessao; entrada.pulo = true; }   // até toque rapidinho conta
+    } else if (m === 'trilhos') {
+      // teclado: ↑/↓ troca de trilho ao apertar (até toque rapidinho conta); segurando, repete
+      const ax = (Input.apertou('ArrowRight', 'KeyD') ? 1 : 0) - (Input.apertou('ArrowLeft', 'KeyA') ? 1 : 0);
+      const ay = (Input.apertou('ArrowDown', 'KeyS') ? 1 : 0) - (Input.apertou('ArrowUp', 'KeyW') ? 1 : 0);
+      const ap = Sim.telaParaCaixa(r.est, ax, ay, dirTmp);
+      const novo = Math.abs(ap.y) > 0.5 ? Math.sign(ap.y) : 0;
+      const dc = Sim.telaParaCaixa(r.est, entrada.dx, entrada.dy, dirTmp);
+      const v = Math.abs(dc.y) > 0.5 ? Math.sign(dc.y) : 0;
+      if (novo) { entrada.trilho = novo; acoes.trilhoT = tempo; }
+      else if (v && v === acoes.trilhoTecla && tempo - acoes.trilhoT > CONFIG.modos.trilhos.repetirS) { entrada.trilho = v; acoes.trilhoT = tempo; }
+      acoes.trilhoTecla = novo || v;
+      // dedo: arrastar na vertical troca de trilho; na horizontal anda
+      if (ar.ativo) {
+        if (ar.sessao !== acoes.sessaoTrilho) { acoes.sessaoTrilho = ar.sessao; acoes.ultX = ar.totalX; acoes.ultY = ar.totalY; }
+        const dd = Sim.telaParaCaixa(r.est, ar.totalX - acoes.ultX, ar.totalY - acoes.ultY, dirTmp);
+        if (Math.abs(dd.y) > CONFIG.modos.trilhos.arrasteTroca) { entrada.trilho = Math.sign(dd.y); acoes.ultX = ar.totalX; acoes.ultY = ar.totalY; }
+      }
+    } else if (m === 'escudo' && acoes.tocando) {
+      // dedo: o lado da caixa em que ele está (girando junto com a caixa; inversão de controle não vale aqui)
+      const z = zoomTela();
+      const p = Sim.telaParaCaixa({ rad: r.est.rad }, (acoes.toqueX - CX) / z - r.est.ox, (acoes.toqueY - CY) / z - r.est.oy, dirTmp);
+      entrada.escudo = Math.abs(p.x) > Math.abs(p.y) ? (p.x > 0 ? 1 : 3) : (p.y > 0 ? 2 : 0);
+    }
+  }
 
   // Estado VISUAL da alma (posição copiada da simulação a cada frame).
   const alma = {
@@ -170,6 +211,30 @@ const Game = (() => {
   for (let i = 0; i < CONFIG.alma.rastro; i++) alma.rastro.push({ x: 0, y: 0 });
 
   const cacheComp = {};
+  // Mapa musical no jogo: os tempos (s) do bumbo e da caixa da música, pra caixa e o fundo pulsarem nas notas.
+  const cacheNotas = {};
+  function notasDaMusica(info) {
+    if (cacheNotas[info.id]) return cacheNotas[info.id];
+    const n = { bumbo: [], caixa: [], dur: info.duracao };
+    for (const e of info.eventos) if (e.voz === 'bumbo' || e.voz === 'caixa') n[e.voz].push(e.t);
+    return (cacheNotas[info.id] = n);
+  }
+  // Há quanto tempo (s) tocou a última nota da lista antes de t (a música do infinito dá a volta).
+  function desdeUltima(lista, t, dur) {
+    if (!lista.length || t < 0) return Infinity;
+    const tm = J.infinito && dur ? t % dur : t;
+    let a = 0, b = lista.length;
+    while (a < b) { const m = (a + b) >> 1; if (lista[m] <= tm) a = m + 1; else b = m; }
+    return a ? tm - lista[a - 1] : Infinity;
+  }
+  const golpes = { bumbo: 0, caixa: 0 };
+  function golpesMusica() {
+    if (!J.notas || J.estado !== 'jogando') { golpes.bumbo = golpes.caixa = 0; return golpes; }
+    const k = CONFIG.caixa.decaimentoNota;
+    golpes.bumbo = Math.exp(-desdeUltima(J.notas.bumbo, J.t, J.notas.dur) * k);
+    golpes.caixa = Math.exp(-desdeUltima(J.notas.caixa, J.t, J.notas.dur) * k);
+    return golpes;
+  }
 
   function preparar(fase) {
     J.fase = fase;
@@ -182,6 +247,7 @@ const Game = (() => {
     J.ataques = J.corrida.at;
     J.recomecarAoContinuar = false; J.avisoAudio = false; J.audioParado = 0;
     J.musica = Sound.info(fase.musica);
+    J.notas = notasDaMusica(J.musica);
     J.voltar = fase.criada ? 'criadas' : 'fases';       // fase do editor volta pra Minhas Fases
     J.cor = COR_DIFICULDADE[fase.dificuldade] || PAL.alma;
     J.temMoedas = J.comp.specs.some(s => s.k === Patterns.TIPOS.MOEDA);
@@ -197,10 +263,10 @@ const Game = (() => {
   // Ponto da caixa → tela (a caixa pode estar girada). Devolve sempre o mesmo objeto.
   const pTela = { x: 0, y: 0 };
   function naTela(x, y) {
-    const r = J.corrida ? J.corrida.est.rad : 0;
-    if (!r) { pTela.x = CX + x; pTela.y = CY + y; return pTela; }
+    const e = J.corrida ? J.corrida.est : null, r = e ? e.rad : 0, ox = e ? e.ox || 0 : 0, oy = e ? e.oy || 0 : 0;
+    if (!r) { pTela.x = CX + ox + x; pTela.y = CY + oy + y; return pTela; }
     const co = Math.cos(r), si = Math.sin(r);
-    pTela.x = CX + x * co - y * si; pTela.y = CY + x * si + y * co;
+    pTela.x = CX + ox + x * co - y * si; pTela.y = CY + oy + x * si + y * co;
     return pTela;
   }
 
@@ -257,8 +323,23 @@ const Game = (() => {
     Flutuantes.add(t(tirar ? 'checkpointTirado' : 'checkpoint'), CX, CY - HH - 10, tirar ? PAL.cinzaClaro : PAL.verde, 0.8, 1);
   }
 
+  // Tremidas da câmera já passadas não tocam de novo (nova tentativa, checkpoint, pulo do debug).
+  function sincronizarCamera() {
+    const trem = J.comp.trilhas.tremidas;
+    J.iTremida = 0;
+    while (J.iTremida < trem.length && trem[J.iTremida].t <= J.t) J.iTremida++;
+    J.chefeAtaque = -9;
+    J.chefesVencidos = J.comp.trilhas.chefes.filter(ch => ch.t1 <= J.t).length;
+    J.chefeFase = J.comp.trilhas.chefes.map(ch => faseChefe(ch, J.t));   // sem efeito de transição ao recomeçar
+  }
+  // Fase do chefe pela vida que falta: 1 (cheio), 2 (2/3), 3 (1/3) — fica mais bravo a cada uma.
+  function vidaChefe(ch, t) { return Math.max(0, Math.min(1, 1 - (t - ch.t0) / (ch.t1 - ch.t0))); }
+  function faseChefe(ch, t) { const v = vidaChefe(ch, t); return v > 2 / 3 ? 1 : v > 1 / 3 ? 2 : 3; }
+
   function aoEventoAtaque(o) {
     const s = o.s;
+    if (J.comp.trilhas.chefes.length && tempo - J.chefeAtaque > 0.08) chefeAtirou();
+    J.chefeAtaque = tempo;                    // o chefe "solta" o ataque (animação)
     if (s.som) Sound.sfx(s.som);
     if (s.tremida) tremer(s.tremida);
     if (s.flash) flash(s.flash, PAL.perigoClaro);
@@ -308,6 +389,8 @@ const Game = (() => {
     J.passouMelhor = false;
     J.raspoes = 0; J.combo = 0; J.ultimoRaspao = -9;
     J.moedasGanhas = 0;
+    const ses = Input.arrasto().sessao;
+    acoes.sessaoPulo = ses; acoes.sessaoTrilho = ses;
     if (contaProgresso()) progresso({ tipo: 'tentativa' });
     J.recorde = false;
     J.textoTentativa = tempo;
@@ -320,6 +403,7 @@ const Game = (() => {
     for (const r of alma.rastro) { r.x = alma.x; r.y = alma.y; }
     J.t = J.corrida.t;
     J.prog = J.corrida.prog;
+    sincronizarCamera();
     tocarMusica(J.t);
     J.batida = J.t / J.comp.B;
     J.estado = 'jogando';
@@ -343,7 +427,8 @@ const Game = (() => {
     }
     pega.reancorar = false;
     // quanto o dedo/mouse andou desde o último frame (tela) → caixa (inversão e giro)
-    const d = Sim.telaParaCaixa(J.corrida.est, (ar.totalX - pega.ultX) * sens, (ar.totalY - pega.ultY) * sens, dirArrasto);
+    const z = zoomTela();                                   // com zoom, a alma continua seguindo o cursor 1:1 na tela
+    const d = Sim.telaParaCaixa(J.corrida.est, (ar.totalX - pega.ultX) * sens / z, (ar.totalY - pega.ultY) * sens / z, dirArrasto);
     pega.ultX = ar.totalX; pega.ultY = ar.totalY;
     // passou da parede: o alvo para na borda, então voltar o dedo move a alma na hora
     const L = J.corrida.lim;
@@ -366,11 +451,8 @@ const Game = (() => {
       const d = Debug.bot ? Debug.direcaoBot(J.corrida) : Input.direcao();
       entrada.dx = d.x; entrada.dy = d.y; entrada.local = !!Debug.bot;
       calcularAlvo();
-      if (Debug.caminho && Debug.alvoSolver(t, alvoSolver)) {
-        // assistindo o solver: a alma segue o caminho provado
-        entrada.dx = 0; entrada.dy = 0; entrada.local = true;
-        entrada.temAlvo = true; entrada.alvoX = alvoSolver.x; entrada.alvoY = alvoSolver.y;
-      }
+      montarAcoes();
+      Debug.entradaSolver(t, entrada);         // assistindo o solver (S no debug): ele joga
       J.corrida.invencivel = Debug.invencivel;
       const ox = alma.x, oy = alma.y;
       const evs = J.corrida.passo(t, entrada);
@@ -382,6 +464,16 @@ const Game = (() => {
       J.t = J.corrida.t;
       J.batida = J.t / J.comp.B;
       J.prog = J.corrida.prog;
+      const trem = J.comp.trilhas.tremidas;
+      while (J.iTremida < trem.length && trem[J.iTremida].t <= J.t) tremer(trem[J.iTremida++].forca);
+      const chefes = J.comp.trilhas.chefes;
+      while (J.chefesVencidos < chefes.length && chefes[J.chefesVencidos].t1 <= J.t) chefeVencido(chefes[J.chefesVencidos++]);
+      for (let k = 0; k < chefes.length; k++) {
+        const ch = chefes[k];
+        if (J.t < ch.t0 || J.t >= ch.t1) continue;
+        const f = faseChefe(ch, J.t);
+        if (f > J.chefeFase[k]) { J.chefeFase[k] = f; chefeMudouFase(ch, f); }
+      }
       const r = alma.rastro[alma.rastroI]; r.x = alma.x; r.y = alma.y;
       alma.rastroI = (alma.rastroI + 1) % alma.rastro.length;
       if (alma.susto > 0) alma.susto -= dt;
@@ -637,6 +729,8 @@ const Game = (() => {
     sair() { J.controles.limpar(); },
     atualizar(dt) { atualizarJogo(dt); },
     evento(e) {
+      if (e.t === 'down' || e.t === 'move') { if (e.t === 'down' || Input.arrastando()) { acoes.tocando = true; acoes.toqueX = e.x; acoes.toqueY = e.y; } }
+      else if (e.t === 'up' || e.t === 'cancel') acoes.tocando = Input.arrastando();
       if (J.estado === 'jogando') {
         if (e.t === 'tecla' && !e.repetida) {
           if (e.k === 'voltar' || e.k === 'pausa') pausar();
@@ -676,7 +770,8 @@ const Game = (() => {
     const batida = J.batida;
     const compasso = Math.floor(Math.max(0, batida) / 4);
     const energia = J.musica.energias[Math.min(J.musica.energias.length - 1, compasso)] || 0;
-    desenharFundo(c, tocando ? batida : -1, energia, J.cor, true);
+    const gm = golpesMusica();
+    desenharFundo(c, tocando ? batida : -1, energia, J.cor, true, gm);
 
     // tremida
     fx.ox = 0; fx.oy = 0;
@@ -686,25 +781,30 @@ const Game = (() => {
     }
     c.save();
     c.translate(fx.ox, fx.oy);
+    const est = J.corrida.est;
+    const zoom = zoomTela();
+    if (zoom !== 1) { c.translate(CX, CY); c.scale(zoom, zoom); c.translate(-CX, -CY); }
 
     // caixa
     const fr = batida - Math.floor(batida);
     let pulso = 0;
     if (tocando && batida >= 0) {
+      // mapa musical: a borda pula no bumbo e na caixa de verdade; sem bateria (intro), só um respiro na batida
       const amp = Math.floor(batida) % 4 === 0 ? CONFIG.caixa.pulsoCompasso : CONFIG.caixa.pulsoBatida;
-      pulso = Math.round(amp * Math.exp(-fr * CONFIG.caixa.pulsoDecaimento) * (reduzido() ? 0.5 : 1));
+      const batidaP = amp * 0.5 * Math.exp(-fr * CONFIG.caixa.pulsoDecaimento);
+      const nota = Math.max(CONFIG.caixa.pulsoBumbo * gm.bumbo, CONFIG.caixa.pulsoCaixa * gm.caixa);
+      pulso = Math.round(Math.max(batidaP, nota) * (reduzido() ? 0.5 : 1));
     }
-    const est = J.corrida.est;
     const bw = HW * est.largura, bh = HH * est.altura;      // meia-largura/altura atuais da caixa
     c.save();
-    c.translate(CX, CY);
+    c.translate(CX + est.ox, CY + est.oy);                   // a caixa pode andar pela tela
     if (est.rad) c.rotate(est.rad);
     c.fillStyle = PAL.preto;
-    c.fillRect(-bw, -bh, bw * 2, bh * 2);
+    Render.formaCaixa(c, est.forma, bw, bh); c.fill();
 
     // conteúdo da caixa (com recorte)
     c.save();
-    c.beginPath(); c.rect(-bw, -bh, bw * 2, bh * 2); c.clip();
+    Render.formaCaixa(c, est.forma, bw, bh); c.clip();
     const op = { hitbox: Debug.hitbox, reduzido: reduzido(), alma, frame,
       piscaMorte: J.estado === 'morto' && Math.floor((tempo - J.tMorte) * 12) % 2 === 0 };
     Render.ataques(c, J.ataques, J.t, batida, op);
@@ -735,9 +835,15 @@ const Game = (() => {
     const corBorda = J.estado === 'morto' ? PAL.perigo : (est.invX || est.invY) ? PAL.roxo : PAL.branco;
     c.fillStyle = corBorda;
     const x0 = -bw - b - pulso, y0 = -bh - b - pulso, w0 = bw * 2 + (b + pulso) * 2, h0 = bh * 2 + (b + pulso) * 2;
-    c.fillRect(x0, y0, w0, b); c.fillRect(x0, y0 + h0 - b, w0, b);
-    c.fillRect(x0, y0, b, h0); c.fillRect(x0 + w0 - b, y0, b, h0);
-    if (pulso > 0) {
+    if (est.forma && est.forma !== 'retangulo') {
+      // círculo/triângulo: contorno da forma (engrossa na batida)
+      c.strokeStyle = corBorda; c.lineWidth = b + pulso;
+      Render.formaCaixa(c, est.forma, bw + (b + pulso) / 2, bh + (b + pulso) / 2); c.stroke();
+    } else {
+      c.fillRect(x0, y0, w0, b); c.fillRect(x0, y0 + h0 - b, w0, b);
+      c.fillRect(x0, y0, b, h0); c.fillRect(x0 + w0 - b, y0, b, h0);
+    }
+    if (pulso > 0 && (!est.forma || est.forma === 'retangulo')) {
       c.globalAlpha = 0.35;
       c.fillStyle = J.cor;
       c.fillRect(x0 - 1, y0 - 1, w0 + 2, 1); c.fillRect(x0 - 1, y0 + h0, w0 + 2, 1);
@@ -749,12 +855,104 @@ const Game = (() => {
 
     Particulas.desenhar(c);
     Flutuantes.desenhar(c);
+    if (J.comp.trilhas.chefes.length) desenharChefes(c, est);
     c.restore();
+    // inversão das cores no "drop" (desligada com "reduzir flashes")
+    if (est.invCor && !reduzido()) { c.globalCompositeOperation = 'difference'; c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over'; }
+    if (J.comp.trilhas.chefes.length) desenharVidaChefe(c);
 
     desenharHUD(c);
     if (J.estado === 'pausa') desenharPausa(c);
     if (J.estado === 'contagem') desenharContagem(c);
     if (J.estado === 'vitoria') desenharVitoria(c);
+  }
+
+  // Onde o chefe fica (fora da caixa, do lado escolhido); chega em 1 s antes de começar.
+  const pChefe = { x: 0, y: 0 };
+  function posChefe(ch, est) {
+    const bw = HW * est.largura, bh = HH * est.altura;
+    const dist = CONFIG.chefe.distancia * Math.max(0, Math.min(1, J.t - (ch.t0 - 1)));
+    pChefe.x = CX + est.ox; pChefe.y = CY + est.oy;
+    if (ch.lado === 'esquerda') pChefe.x -= bw + dist;
+    else if (ch.lado === 'direita') pChefe.x += bw + dist;
+    else pChefe.y = Math.max(CONFIG.chefe.yMinCima, pChefe.y - bh - dist);   // em cima: não sobe na barra de %
+    pChefe.y += Math.round(Math.sin(tempo * 2.2) * 3);
+    return pChefe;
+  }
+  // O chefe passou pra próxima fase: estremece e solta faíscas.
+  function chefeMudouFase(ch, f) {
+    const p = posChefe(ch, J.corrida.est);
+    Particulas.explosao(p.x, p.y, 18, f === 3 ? PAL.perigo : PAL.roxo, 130, 0.6);
+    tremer(CONFIG.chefe.tremidaFase);
+    Sound.sfx('explosao');
+  }
+  // Ataque saindo do chefe: um rastro de faíscas dele até a caixa (só visual).
+  function chefeAtirou() {
+    const est = J.corrida.est;
+    for (const ch of J.comp.trilhas.chefes) {
+      if (J.t < ch.t0 || J.t >= ch.t1) continue;
+      const p = posChefe(ch, est), dx = CX + est.ox - p.x, dy = CY + est.oy - p.y, d = Math.max(1, Math.hypot(dx, dy));
+      const n = reduzido() ? 2 : 5, cor = faseChefe(ch, J.t) === 3 ? PAL.perigoClaro : PAL.roxo;
+      for (let k = 0; k < n; k++) {
+        const v = CONFIG.chefe.velFaisca * (0.7 + Math.random() * 0.6);
+        Particulas.emitir(p.x, p.y, dx / d * v + (Math.random() - 0.5) * 40, dy / d * v + (Math.random() - 0.5) * 40, 0.35, cor, 2, 0, 1);
+      }
+    }
+  }
+
+  // A música chegou no fim do chefe: ele explode.
+  function chefeVencido(ch) {
+    const p = posChefe(ch, J.corrida.est);
+    Particulas.explosao(p.x, p.y, 40, PAL.roxo, 170, 0.9);
+    Particulas.explosao(p.x, p.y, 20, PAL.branco, 110, 0.6);
+    tremer(CONFIG.chefe.tremidaDerrota);
+    flash(CONFIG.chefe.flashDerrota, PAL.roxo);
+    Sound.sfx('chefe');
+  }
+
+  // Chefe: criatura fora da caixa, olhando pra alma; a vida esvazia até o fim do evento.
+  function desenharChefes(c, est) {
+    for (const ch of J.comp.trilhas.chefes) {
+      if (J.t < ch.t0 - 1 || J.t > ch.t1 + 0.6) continue;
+      const morto = J.t >= ch.t1, u = morto ? Math.min(1, (J.t - ch.t1) / 0.6) : 0;
+      let { x, y } = posChefe(ch, est);
+      if (morto) {                                                     // treme, pisca e some
+        c.globalAlpha = (1 - u) * (frame % 4 < 2 ? 1 : 0.5);
+        x += Math.round((Math.random() * 2 - 1) * 3); y += Math.round((Math.random() * 2 - 1) * 3);
+      }
+      const ataque = tempo - J.chefeAtaque < 0.15;
+      const fase = morto ? 3 : faseChefe(ch, J.t);
+      const pul = J.estado === 'jogando' ? Math.round(Math.max(0, 1 - (J.batida % 1) * 4) * (1 + fase)) : 0;   // pulsa na batida
+      if (fase === 3 && !morto) { x += Math.round((Math.random() * 2 - 1) * 1.5); y += Math.round((Math.random() * 2 - 1) * 1.5); }
+      const escuro = fase === 1 ? PAL.roxoEscuro : PAL.perigoEscuro, corpo = fase === 3 ? PAL.perigo : PAL.roxo;
+      // chifres (crescem a cada fase)
+      c.fillStyle = escuro;
+      for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x + s * 13, y - 10); c.lineTo(x + s * (16 + fase * 2), y - 18 - fase * 2 - pul); c.lineTo(x + s * 5, y - 16); c.fill(); }
+      c.beginPath(); c.arc(x, y, 20 + pul, 0, Math.PI * 2); c.fill();
+      c.fillStyle = corpo; c.beginPath(); c.arc(x, y, 18 + pul, 0, Math.PI * 2); c.fill();
+      // olho que segue a alma
+      const ax = naTela(alma.x, alma.y), dx = ax.x - x, dy = ax.y - y, d = Math.max(1, Math.hypot(dx, dy));
+      c.fillStyle = PAL.branco; c.beginPath(); c.arc(x, y - 3, ataque ? 9 : 8, 0, Math.PI * 2); c.fill();
+      if (fase >= 2) { c.fillStyle = escuro; c.fillRect(Math.round(x) - 9, Math.round(y) - 12, 18, 2); }   // sobrancelha brava
+      c.fillStyle = ataque || fase === 3 ? PAL.perigo : PAL.preto; c.fillRect(Math.round(x + dx / d * 4) - 2, Math.round(y - 3 + dy / d * 4) - 2, 4, 4);
+      // dentes
+      c.fillStyle = PAL.branco;
+      for (let k = -2; k <= 2; k++) c.fillRect(Math.round(x + k * 4) - 1, Math.round(y + 10), 2, ataque ? 4 : 2);
+      c.globalAlpha = 1;
+    }
+  }
+  // Vida do chefe (HUD, fora do zoom): esvazia com a música até o fim do evento.
+  function desenharVidaChefe(c) {
+    for (const ch of J.comp.trilhas.chefes) {
+      if (J.t < ch.t0 - 1 || J.t >= ch.t1) continue;
+      const vida = vidaChefe(ch, J.t), fase = faseChefe(ch, J.t);
+      const bwv = CONFIG.chefe.larguraVida, bx = Math.round(CX - bwv / 2), by = CONFIG.chefe.yVida;
+      c.fillStyle = PAL.preto; c.fillRect(bx - 1, by - 1, bwv + 2, 6);
+      c.fillStyle = PAL.roxoEscuro; c.fillRect(bx, by, bwv, 4);
+      c.fillStyle = fase === 3 ? PAL.perigo : PAL.roxo; c.fillRect(bx, by, Math.round(bwv * vida), 4);
+      c.fillStyle = PAL.preto;                                           // marcas das fases (1/3 e 2/3)
+      c.fillRect(bx + Math.round(bwv / 3), by, 1, 4); c.fillRect(bx + Math.round(bwv * 2 / 3), by, 1, 4);
+    }
   }
 
   const ARCOIRIS = ['#ff4d4d', '#ff9f43', '#ffd23f', '#3ddc84', '#4df3ff', '#4d7cff', '#c04dff'];
@@ -782,7 +980,14 @@ const Game = (() => {
     let exp = 'normal';
     if (J.estado === 'vitoria') exp = 'feliz';
     else if (alma.susto > 0) exp = 'susto';
-    Avatar.desenhar(c, Avatar.atual(), Math.round(alma.x), Math.round(alma.y), 1, { olharX: alma.olharX, olharY: alma.olharY, expressao: exp });
+    const est = { olharX: alma.olharX, olharY: alma.olharY, expressao: exp };
+    if (J.corrida.modo === 'mini') {
+      // alma encolhida (a hitbox também encolhe, na simulação)
+      c.save(); c.translate(Math.round(alma.x), Math.round(alma.y)); c.scale(CONFIG.modos.mini.escala, CONFIG.modos.mini.escala);
+      Avatar.desenhar(c, Avatar.atual(), 0, 0, 1, est);
+      c.restore();
+    } else Avatar.desenhar(c, Avatar.atual(), Math.round(alma.x), Math.round(alma.y), 1, est);
+    Render.modoAlma(c, J.corrida, alma, J.t);
   }
 
   // Dica sem texto na primeira vez: teclas (PC) ou dedo arrastando (celular).
@@ -857,7 +1062,8 @@ const Game = (() => {
     const dt = tempo - J.textoTentativa;
     if (dt < 1.6 && J.estado !== 'vitoria') {
       c.globalAlpha = dt < 1.1 ? 1 : 1 - (dt - 1.1) / 0.5;
-      UI.texto(c, t('tentativa', { n: J.tentativa }), CX, CY + 34 - Math.round(dt * 4), { escala: 2, alinhar: 'centro', cor: PAL.branco, sombra: PAL.preto });
+      const e = J.corrida.est, z = zoomTela();                 // acompanha a caixa se ela andou
+      UI.texto(c, t('tentativa', { n: J.tentativa }), Math.round(CX + e.ox * z), Math.round(CY + (e.oy + 34) * z) - Math.round(dt * 4), { escala: 2, alinhar: 'centro', cor: PAL.branco, sombra: PAL.preto });
       c.globalAlpha = 1;
     }
     // % da morte (continua visível sumindo no começo da próxima tentativa)
@@ -985,6 +1191,7 @@ const Game = (() => {
     const dtFx = J.estado === 'morto' && tempo - J.tMorte < CONFIG.morte.congelar ? 0 : dt;
     try {
       tela.atualizar(dt);
+      Input.limparApertos();              // teclas apertadas neste frame já foram lidas
       Particulas.atualizar(dtFx * (nomeTela === 'jogo' ? Debug.vel : 1));
       fx.tremida *= Math.exp(-CONFIG.juice.tremidaDecaimento * dt);
       if (fx.tremida < 0.3) fx.tremida = 0;
@@ -1092,6 +1299,7 @@ const Game = (() => {
       J.corrida.reiniciar(t0);
       tocarMusica(t0);
       J.t = t0; J.batida = t0 / J.comp.B; J.prog = J.corrida.prog; J.estado = 'jogando'; J.controles.limpar();
+      sincronizarCamera();
     },
     W, H, CX, CY, HW, HH,
   };

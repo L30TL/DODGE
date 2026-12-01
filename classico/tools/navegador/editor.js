@@ -10,7 +10,7 @@ const PASTA = process.argv[2] || os.tmpdir();
   const erros = [];
   page.on('pageerror', e => erros.push(e.message));
   page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
-  const url = process.env.DODGE_URL || 'http://127.0.0.1:8000';
+  const url = process.env.DODGE_URL || 'http://127.0.0.1:8000/classico';
   await page.goto(url + '/');
   await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(300);
   const clicar = async (x, y, espera) => { await page.mouse.click(x * 2, y * 2); await page.waitForTimeout(espera || 120); };
@@ -71,7 +71,9 @@ const PASTA = process.argv[2] || os.tmpdir();
   await page.keyboard.press('Escape'); await page.waitForTimeout(80);
   await page.evaluate(() => 0);
   await clicar(4 + 20 * 8, 188);                                  // régua: cursor na batida 20
-  await clicar(318, 50 + 40);                                     // paleta: GIRAR (3ª linha, 2ª coluna)
+  // paleta: GIRAR (acha o botão pela ordem dos tipos: 4 colunas de 62 px, linhas de 20 px)
+  const iGirar = await page.evaluate(() => Editor.TIPOS.indexOf('girar'));
+  await clicar(256 + (iGirar % 4) * 62, 50 + Math.floor(iGirar / 4) * 20);
   const g = await page.evaluate(() => Criadas.lista()[0].eventos[2]);
   conferir(g && g.tipo === 'girar' && g.batida === 20, `girar na batida 20 (${JSON.stringify(g)})`);
   await clicar(4 + 22.5 * 8, 188, 200);                           // no meio do giro

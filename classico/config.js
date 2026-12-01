@@ -9,7 +9,7 @@
 // =============================================================================
 
 const CONFIG = {
-  versao: '0.7.0-dev',     // versão do jogo (aparece na tela inicial e no registro de erros)
+  versao: '0.9.0-dev',     // versão do jogo (aparece na tela inicial e no registro de erros)
 
   // ---------------------------------------------------------------- tela -----
   tela: {
@@ -27,7 +27,11 @@ const CONFIG = {
     pulsoBatida: 2,         // px — quanto a borda "cresce" em cada batida
     pulsoCompasso: 4,       // px — pulso mais forte no primeiro tempo de cada compasso
     pulsoDecaimento: 10,    // quão rápido o pulso volta ao normal (maior = mais rápido)
+    pulsoBumbo: 4,          // px — mapa musical: a borda pula no bumbo da música...
+    pulsoCaixa: 3,          // px — ...e na caixa (sem bateria, fica só metade do pulso da batida)
+    decaimentoNota: 14,     // 1/s — quão rápido o pulso de uma nota some
     raioLuz: 48,            // px — raio da luz em volta da alma quando a caixa escurece (evento "escuro")
+    deslocX: 80, deslocY: 24, // px — quanto a caixa anda pela tela (evento "caixa" com x/y = 1)
   },
 
   // ---------------------------------------------------------------- alma -----
@@ -46,6 +50,53 @@ const CONFIG = {
     sensibilidadeMouse: 1,  // MOUSE: sempre 1:1 — a bolinha anda exatamente o que o cursor anda
     velocidadeMax: 1400,    // px/s — limite da alma seguindo o dedo/mouse (a colisão em sub-passos
                             //        garante que nada atravessa nada mesmo nessa velocidade)
+  },
+
+  // --------------------------------------------------------- modos da alma ---
+  // Trocados por portais no meio da fase (evento "modo"). Hitbox: a mesma pra todo mundo.
+  modos: {
+    mini: { escala: 0.6, vel: 1.35 },          // hitbox/desenho × escala; velocidade × vel
+    gelo: { acel: 760, atrito: 1.1, velMax: 235, quique: 0.55, zonaAlvo: 3 },  // px/s², 1/s, px/s, 0–1, px
+    gravidade: {
+      g: 900,               // px/s² — gravidade
+      pulo: 310,            // px/s — força do pulo (sobe ~53 px)
+      velMaxQueda: 430,     // px/s
+      velX: 165,            // px/s — andar pros lados no teclado
+      coiote: 0.08,         // s — ainda dá pra pular logo depois de sair da beirada
+      buffer: 0.12,         // s — apertar o pulo um pouco antes de cair no chão vale
+    },
+    trilhos: { linhas: 3, alcance: 0.8, velTroca: 520,   // linhas padrão, quanto da altura elas ocupam, px/s
+      repetirS: 0.22,       // s — segurando ↑/↓, troca de novo a cada tanto
+      arrasteTroca: 14 },   // px — arrastar o dedo isso na vertical troca de trilho
+    escudo: { raio: 13, abertura: 100, velCentro: 600 },   // px, graus, px/s (a alma vai pro centro)
+    plataforma: { espessura: 4 },                         // px
+    portalAvisoBatidas: 2,  // batidas de aviso antes de trocar de modo (se a fase não disser)
+  },
+
+  // ------------------------------------------------------------- perigos -----
+  perigos: {
+    serra: { tam: 16, vel: 110 },          // px, px/s — serra que quica
+    bloco: { vel: 260 },                   // px/s — bloco caindo
+    zona: { limiarPare: 25, limiarMova: 35, suavizar: 0.12 },   // px/s; s (média da velocidade)
+    portal: { raio: 9, recarga: 0.35 },    // px; s sem teleportar de novo
+    // labirinto vivo: colunas e linhas padrão, batidas por casa, espessura (px), fração do passo
+    // gasta deslizando, chance de parede no meio, e quanto do passo a alma pode gastar indo de um buraco ao outro
+    labirinto: { colunas: 6, linhas: 6, passo: 2, larg: 6, deslize: 0.3, densidade: 0.45, folgaSalto: 0.55 },
+  },
+
+  // ------------------------------------------------- câmera e chefe (S8) -----
+  camera: {
+    zoomReduzido: 0.3,      // com "reduzir flashes e tremida", o zoom vale só essa fração (1,5× vira 1,15×)
+  },
+  chefe: {
+    distancia: 44,          // px — quanto o chefe fica pra fora da borda da caixa
+    larguraVida: 160,       // px — barra de vida do chefe
+    yVida: 258,             // px — altura da barra de vida do chefe na tela (embaixo, longe da barra de %)
+    yMinCima: 34,           // px — o chefe "em cima" nunca sobe mais que isso (não cobre a barra de %)
+    tremidaDerrota: 6,      // px — tremida quando o chefe explode
+    flashDerrota: 0.35,     // 0–1 — flash roxo quando o chefe explode
+    tremidaFase: 3,         // px — tremida quando o chefe passa pra próxima fase (a cada 1/3 da vida)
+    velFaisca: 220,         // px/s — faíscas saindo do chefe quando um ataque começa
   },
 
   // ------------------------------------------------------------ ataques ------
@@ -109,6 +160,18 @@ const CONFIG = {
     calibracaoToques: 8,    // toques válidos pra fechar a calibração
     calibracaoCompensacaoMs: 15, // ms — atraso típico do toque/tecla, descontado da calibração
     paradoMax: 0.3,         // s — se o áudio ficar parado (iPhone interrompeu) mais que isso, o jogo pausa e pede um toque
+    // mixagem (mesmo estilo chiptune, mais acabamento): estéreo leve, melodia em 2 camadas, clique no bumbo,
+    // arpejo/baixo "respirando" no bumbo e um master que não chia no alto-falante do celular
+    mixagem: {
+      panArpejo: -0.28, panEco: 0.35, panChimbal: 0.25, panPrato: -0.2, panCaixa: 0.06,   // -1 esquerda, 1 direita
+      camada: 0.32,         // volume da 2ª camada da melodia
+      desafinar: 9,         // cents — o quanto a 2ª camada é desafinada (som mais cheio)
+      clique: 0.07,         // volume do clique no ataque do bumbo
+      ducking: 0.74,        // arpejo e baixo caem pra isso no bumbo...
+      duckRetorno: 0.05,    // ...e voltam com essa constante de tempo (s)
+      corteGrave: 35,       // Hz — corta o grave que alto-falante nenhum toca
+      agudoFreq: 7000, agudoGanho: -2.5,   // Hz, dB — amacia o chiado das ondas de pulso
+    },
   },
 
   // ------------------------------------------------------------ progresso ----
@@ -176,7 +239,9 @@ const CONFIG = {
     escalaPrevia: 0.72,     // tamanho da caixa na prévia (1 = tamanho do jogo)
     passoPos: 0.05,         // quanto uma posição anda em cada toque nas setinhas
     imaDistPx: 6,           // px — distância em que o ímã puxa pra nota da música
-    solverMsPorFrame: 10,   // ms — quanto o solver trabalha por frame ao verificar (a tela não trava)
+    solverMsPorFrame: 10,
+    espalharBatidas: 8,     // "espalhar nas notas": copia o evento pras notas dos próximos 2 compassos
+    espalharMax: 32,        // no máximo tantas cópias de uma vez   // ms — quanto o solver trabalha por frame ao verificar (a tela não trava)
   },
 
   // ------------------------------------------------------------- código -----
@@ -190,6 +255,11 @@ const CONFIG = {
     passo: 1 / 60,          // s — passo de tempo do solver (em cada passo a alma anda 1 célula da grade)
     margem: 0.5,            // px — o solver considera a hitbox da alma esse tanto maior (conservador)
     passadas: 3,            // provar: até quantas vezes refaz o caminho com as teleguiadas mirando nele
+    antecipaPare: 0.25,     // s — numa zona PARE, a alma já tem que estar parada um pouco antes (a velocidade é suavizada)
+    antecipaMova: 0.15,     // s — numa zona MOVA, já tem que estar andando um pouco antes
+    passoVarredura: 2,      // px — labirinto: confere a parede a cada tanto do deslize (nada passa "por cima" da alma)
+    // busca com a física de verdade (modos gravidade, gelo, trilhos, escudo...)
+    busca: { quadros: 4, maxCandidatos: 200, balde: 8, baldeVel: 60 },
   },
 
   // ------------------------------------------------------------- limites -----

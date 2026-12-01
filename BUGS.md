@@ -3,6 +3,32 @@
 Cada bug: como reproduzir, causa, correção e o teste que impede ele de voltar.
 Status: **aberto** · **corrigido** (com versão/commit).
 
+B01–B28 são da **versão clássica** (hoje em `classico/`). Os do DODGE neon (`index.html`) começam em N01.
+
+## N01 — Esc na pausa retomava e pausava de novo no mesmo frame · corrigido (1.0.0)
+- **Reproduzir:** pausar com Esc e apertar Esc de novo: a música recomeçava e parava; o jogo continuava pausado.
+- **Causa:** o Esc era tratado duas vezes no mesmo frame (a navegação dos menus retomava e o jogo, já em "play", via o Esc e pausava).
+- **Correção:** dentro da fase, Esc/P só o próprio jogo trata; retomar e reiniciar limpam as teclas apertadas (Espaço no RESUME não vira dash).
+- **Teste:** `tools/navegador/jogo.js` (6 pausas/retomadas: jogo × música com no máximo ~1 frame de diferença).
+
+## N02 — Duas setas no mesmo frame andavam uma casa só no menu · corrigido (1.0.0)
+- **Causa:** as teclas apertadas ficavam num conjunto (a segunda igual se perdia). **Correção:** fila de navegação em ordem, com repetição ao segurar a seta. **Teste:** `jogo.js` (configurações pelo teclado).
+
+## N03 — Renascer na prática podia cair dentro de um ataque · corrigido (1.0.0)
+- **Reproduzir:** prática do Overclock: morrer depois da batida 112 e renascer no centro bem quando um anel explodia ali.
+- **Causa:** a prática renasce no centro, no início da seção; alguns ataques caíam exatamente no centro na virada da seção.
+- **Correção:** fases ajustadas e o solver passou a provar cada seção a partir do checkpoint (saindo do centro).
+- **Teste:** `tests/fases.test.js`, `tools/provar-fases.js`.
+
+## N04 — Fundo custava até 14 ms por frame em celular fraco · corrigido (1.0.0)
+- **Causa:** a vinheta era uma imagem pequena esticada na tela toda a cada frame. **Correção:** fundo + vinheta pré-renderizados na resolução do aparelho (cópia 1:1) e letterbox em pixel inteiro. **Teste:** `tools/navegador/desempenho.js`.
+
+Lições da versão clássica aplicadas no neon desde o início: morrer depois do fim conta vitória (B01), áudio interrompido pausa e avisa (B02), save estragado vira cópia `.corrupt` (B03), recorde salvo na hora da morte (B04), validador sem `__proto__` (B22), sem NaN no movimento (B15), duas abas se mesclam (B16), alvos de toque maiores (B18), erro no desenho não entorta a tela (B19), toque rápido não se perde (B27).
+
+---
+
+## Versão clássica
+
 Encontrados na auditoria da Etapa 0 (17/11/2026). "Sonda" = teste de navegador que reproduziu o bug.
 
 ---
@@ -189,3 +215,17 @@ Encontrados na auditoria da Etapa 0 (17/11/2026). "Sonda" = teste de navegador q
 - **Causa:** no modo FECHAR o centro é um número, mas o valor continuava sendo a lista do modo BURACO; somar o passo numa lista dá NaN.
 - **Correção:** as setinhas de campo numérico usam o primeiro valor quando encontram uma lista (e o padrão se o valor não for um número).
 - **Teste:** `tests/fuzz.test.js` (3 sementes × 1500 operações aleatórias no editor).
+
+## B27 — Toque ou tecla rápidos se perdiam entre dois frames · corrigido (0.8.0)
+- **Encontrado:** na Sessão 7, no teste de navegador dos modos (um clique rápido não fazia a alma pular; ↓ rápido não trocava de trilho).
+- **Reproduzir:** no modo gravidade, um toque/clique bem rápido (apertar e soltar antes do próximo frame); ou apertar ↓ rapidinho no modo trilhos.
+- **Causa:** o jogo só olhava o que estava apertado NA HORA do frame; o que começava e terminava entre dois frames não existia.
+- **Correção:** a entrada guarda as teclas apertadas desde o último frame (`Input.apertou`), e cada toque novo conta pelo número da sessão do toque (mesmo que já tenha soltado).
+- **Teste:** `tools/navegador/modos.js` (clique rápido pula; ↓ rápido troca de trilho).
+
+## B28 — Parado em cima do portal de saída, a alma ficava indo e voltando · corrigido (0.9.0)
+- **Encontrado:** na Sessão 8, no teste do teleporte (`tests/perigos.test.js`), antes de entrar em qualquer fase.
+- **Reproduzir:** entrar num portal e ficar parado em cima do portal de saída: a cada 0,35 s a alma teleportava de volta.
+- **Causa:** só havia um tempo de recarga; passado o tempo, estar em cima da saída contava como entrar nela.
+- **Correção:** depois de chegar por um portal, só teleporta de novo quando sair de cima dele.
+- **Teste:** `tests/perigos.test.js` › teleporte: entrar num portal leva pro outro, sem ficar indo e voltando.

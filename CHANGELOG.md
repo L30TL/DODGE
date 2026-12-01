@@ -2,6 +2,84 @@
 
 O que mudou em cada versão. Bugs com número (B01…) estão detalhados em `BUGS.md`.
 
+## 1.0.0 — DODGE neon (01/12/2026)
+
+Recomeço com cara de jogo indie, pronto pra público global: **um `index.html` só** (JS puro + Canvas 2D, nenhum arquivo externo), UI em inglês, visual neon minimalista. A versão anterior (pixel art, multi-arquivo) continua jogável e intacta em `classico/`.
+
+### Jogo
+- Resolução lógica 1280×720 com letterbox, nítida em qualquer tela (devicePixelRatio, com teto de pixels pra celular não engasgar).
+- O relógio do jogo é o `AudioContext.currentTime`: ataques, grade, borda e HUD seguem a música, nunca o frame.
+- Quadrado ciano com brilho e rastro; movimento em 8 direções com aceleração quase instantânea e diagonal normalizada; **dash** (Espaço/Shift) curto, com 0,15 s de invencibilidade e 0,5 s de recarga; hitbox de 60% do quadrado.
+- 8 ataques, todos com aviso piscando antes (mínimo de 1 batida no Easy e 0,5 no Hard): laser horizontal/vertical, chuva de blocos, parede com abertura, explosão em anel, orbe teleguiado, braço giratório, pulso que se expande do centro (com vãos) e arena que encolhe (empurra, não mata).
+- Encostou, morreu: congela 80 ms, explode, treme, pisca e a música abafa; o restart leva ~25 ms (R reinicia na hora).
+- Barra de % no topo com a marca do recorde, contador de tentativas, % grande na morte e "NEW BEST!".
+- **Modo prática**: checkpoint automático em cada seção da música, barra verde separada, recorde da prática separado; dá pra ligar/desligar pela pausa.
+- Celular: joystick virtual flutuante (polegar esquerdo), dash com o polegar direito, aviso pra virar o celular, tela cheia automática ao jogar.
+- Pausa com Esc/P e sozinha ao trocar de aba; se o sistema interromper o som (ligação, Siri), o jogo pausa e avisa.
+
+### Fases (cada uma com música chiptune procedural própria: intro, build, drop e final)
+- **First Pulse** — Easy, 110 BPM, 44 s. Ensina laser, chuva e dash.
+- **Neon Rain** — Normal, 128 BPM, 60 s. Anéis, paredes com abertura e o pulso.
+- **Overclock** — Hard, 150 BPM, 77 s. Braço giratório, orbe teleguiado, arena encolhendo e um drop final intenso.
+- As 3 são **provadas vencíveis sem dash** pelo solver (do começo e de cada checkpoint da prática), e o bot que segue o caminho do solver completa cada uma no navegador, em tempo real.
+
+### Telas e som
+- "Click to start" (libera o áudio), título DODGE animado no beat, seleção de fases em cards (nome, dificuldade, melhor %, melhor % na prática, tentativas), pausa, fase completa (tentativas e tempo), configurações (volume da música e dos efeitos, tremida, flash reduzido, tela cheia). Transições suaves, botões com hover e som de clique, navegação completa no teclado.
+- Música do menu; efeitos procedurais de morte, dash, clique, checkpoint, fase completa e novo recorde.
+- Save em `localStorage` (`dodge.neon.v1`, com try/catch): recordes, recordes da prática, tentativas, fases completas e configurações. Quem jogou a versão clássica traz volume e "reduzir efeitos"; o save antigo não é tocado.
+
+### Preparado pra depois
+- Fases como dados (`{ name, difficulty, bpm, song, checkpoints, events: [{ beat, type, params }] }`) com validador e esquema de cada ataque — o formato do editor.
+- Solver no próprio arquivo (o editor vai usar pra verificar fases), ganchos de plataforma (SDK do CrazyGames), save versionado.
+
+### Testes
+- `node --test tests/*.test.js`: engine (cada ataque, dash, arena, validador, "pular" pra um tempo, save) e as 3 fases provadas.
+- `tools/navegador/jogo.js`: menus, as 3 fases completas pelo bot em tempo real, sincronia depois de pausar/reiniciar, prática, save, celular (joystick, dash, girar) e redimensionar, sem erros no console. `tools/navegador/desempenho.js`: tempo do jogo por frame com tela de celular.
+
+## 0.9.0-dev — Overhaul, Sessão 8: fim da Etapa 2 (17/11/2026)
+
+### Perigos novos
+- **Laser que gira** (campo GIRO), **serra** que quica nas paredes, **bloco** que cai e vira chão, **zonas PARE** (morre quem se mexe dentro) e **MOVA** (morre quem para dentro), com forma e cor bem diferentes, e **teleporte** (par de portais).
+- **Labirinto vivo**: paredes de labirinto entram por um lado e andam uma casa a cada passo da música (deslizam no tempo forte e param). Cada linha tem um buraco e sempre existe caminho; o buraco nunca pula mais do que dá pra andar num passo. VARIAÇÃO sorteia outro labirinto.
+
+### Caixa e câmera
+- A caixa **anda pela tela** e vira **círculo** ou **triângulo** (a alma fica presa na forma nova; o contorno tracejado avisa antes).
+- **Câmera**: zoom, tremida forte e **cores invertidas** no "drop". Com "reduzir flashes e tremida", o zoom fica bem mais leve e as cores não invertem. O mouse continua 1:1 com zoom, e o toque do escudo acha o lado certo com a caixa fora do centro.
+
+### Chefes
+- Criatura fora da caixa (em cima, à esquerda ou à direita), com o olho seguindo a alma. A **barra de vida esvazia com a música**; a cada terço ele entra numa fase nova (mais bravo, chifres maiores, vermelho no fim), solta faíscas quando um ataque começa e **explode** no fim do evento.
+
+### Mapa musical
+- Editor: **ESPALHAR NAS NOTAS** (botão de nota no inspetor ou tecla **E**) copia o ataque selecionado pra cada nota da voz do ímã — bumbo, caixa, melodia ou a grade — nos próximos 2 compassos. Na melodia, a **posição segue a altura da nota**.
+- No jogo, a borda da caixa e o equalizador pulam no **bumbo e na caixa de verdade** da música (sem bateria, fica só um respiro na batida).
+
+### Áudio (mesmo estilo, mais acabamento)
+- Estéreo leve (arpejo e eco pros lados; bumbo, baixo e melodia no meio), melodia em duas camadas levemente desafinadas, clique no ataque do bumbo, arpejo e baixo "respirando" a cada bumbo e um master que corta o grave inútil e amacia o chiado no alto-falante do celular. Som próprio pro chefe derrotado.
+
+### Editor e solver
+- Eventos novos na paleta: SERRA, BLOCO, ZONA, TELEPORTE, LABIRINTO, CÂMERA e CHEFE; a CAIXA ganhou ANDA ←→ / ↑↓ e FORMA.
+- O solver entende tudo isso: serra, bloco caindo e pousado, zonas (com a média de velocidade), teleporte, forma da caixa e o labirinto (varrendo o deslize inteiro de cada passo). As 3 fases oficiais continuam **PROVADAS**.
+
+### Correções
+- Parado em cima do portal de saída, a alma ficava indo e voltando (B28).
+
+## 0.8.0-dev — Overhaul, Sessão 7: modos da alma (17/11/2026)
+
+### Modos da alma (trocados por portais no meio da fase)
+- **Gravidade**: a alma cai e pula (↑, W, Espaço ou um toque na tela; segurando, pula de novo ao cair). O dedo arrastando anda pros lados. Pode cair pra cima. **Plataformas** surgem na caixa (dá pra subir atravessando por baixo e ficar em cima).
+- **Trilhos**: presa em 3 a 5 linhas; ↑/↓ ou arrastar o dedo na vertical troca de linha, deslizando.
+- **Escudo**: a alma fica no centro e um escudo bloqueia o que vem do lado escolhido (setas, ou tocar no lado de onde vem o ataque).
+- **Gelo**: desliza com inércia e quica nas paredes.
+- **Mini**: a alma encolhe (hitbox menor) e fica mais rápida.
+- Antes de trocar de modo, o ícone do modo novo pisca no alto da caixa.
+- No editor: eventos **PORTAL** e **PLATAFORMA**.
+
+### Solver
+- **Busca com a física de verdade** pra provar fases com gravidade, gelo, trilhos ou escudo: vários candidatos andando juntos no tempo, os mais seguros ficam, e a sequência de comandos achada é rejogada no jogo de verdade. O editor usa ela na verificação; no debug, S assiste.
+
+### Correções
+- Um toque ou uma tecla rápidos (começando e terminando entre dois frames) se perdiam; com os modos novos isso fazia o pulo ou a troca de trilho não acontecer (B27).
+
 ## 0.7.0-dev — Overhaul, Sessão 6: fim da Etapa 1 (17/11/2026)
 
 ### Solver novo

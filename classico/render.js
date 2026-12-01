@@ -6,7 +6,7 @@
 // =============================================================================
 
 const Render = (() => {
-  const { BALA, LASER, PAREDE, MURO, ORBE, EMISSOR, MOEDA } = Patterns.TIPOS;
+  const { BALA, LASER, PAREDE, MURO, ORBE, EMISSOR, MOEDA, PLATAFORMA, SERRA, BLOCO, ZONA, TELEPORTE, LABIRINTO } = Patterns.TIPOS;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const bordaParede = Patterns.bordaParede;
 
@@ -17,10 +17,49 @@ const Render = (() => {
     const vivos = at.vivos, n = at.n;
     // 1) avisos
     avisos(ctx, at, t, batida, op);
+    // 1a) zonas PARE (quadrado laranja listrado, com "pausa") e MOVA (contorno verde tracejado, com setas)
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== ZONA || t < s.t0 || t >= s.tF) continue;
+      desenharZona(ctx, s, t, batida, false);
+    }
+    // 1a') portais de teleporte (dois anéis da mesma cor girando)
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== TELEPORTE || t < s.t0 || t >= s.tF) continue;
+      anelPortal(ctx, s.x, s.y, t, 1); anelPortal(ctx, s.x2, s.y2, t, -1);
+    }
+    // 1b) plataformas (modo gravidade): barra firme com a beirada de cima clara
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== PLATAFORMA || t < s.t0 || t >= s.tF) continue;
+      const esp = CONFIG.modos.plataforma.espessura, x0 = Math.round(s.x - s.larg / 2), y0 = Math.round(s.y);
+      ctx.globalAlpha = s.tF - t < 0.25 ? (s.tF - t) / 0.25 : 1;
+      ctx.fillStyle = PAL.azul; ctx.fillRect(x0, y0, Math.round(s.larg), esp);
+      ctx.fillStyle = PAL.almaClara; ctx.fillRect(x0, y0, Math.round(s.larg), 1);
+      ctx.globalAlpha = 1;
+    }
     // 2) paredes e muros
     for (let i = 0; i < n; i++) {
       const o = vivos[i], k = o.s.k;
       if ((k === PAREDE || k === MURO) && t >= o.s.t0) desenharParede(ctx, o, t, hw, hh, at.destaque === o, op);
+      else if (k === LABIRINTO && t >= o.s.t0 && t < o.s.tF) desenharLabirinto(ctx, o.s, Patterns.offLabirinto(o.s, t), at.destaque === o && op.piscaMorte);
+    }
+    // 2b) blocos (caindo: perigo; pousados: chão cinza)
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== BLOCO || t < s.tQ || t >= s.tF) continue;
+      const topo = Patterns.topoBloco(s, t), caindo = t < s.t0, x0 = Math.round(s.x - s.larg / 2), y0 = Math.round(topo);
+      ctx.fillStyle = caindo ? PAL.perigoEscuro : PAL.fundo3; ctx.fillRect(x0, y0, Math.round(s.larg), Math.round(s.alt));
+      ctx.fillStyle = caindo ? (at.destaque === o && op.piscaMorte ? PAL.branco : PAL.perigo) : PAL.cinza;
+      ctx.fillRect(x0 + 1, y0 + 1, Math.round(s.larg) - 2, Math.round(s.alt) - 2);
+      ctx.fillStyle = caindo ? PAL.perigoClaro : PAL.cinzaClaro; ctx.fillRect(x0 + 1, y0 + 1, Math.round(s.larg) - 2, 1);
+    }
+    // 2c) serras girando
+    for (let i = 0; i < n; i++) {
+      const o = vivos[i], s = o.s;
+      if (s.k !== SERRA || t < s.t0 || t >= s.tF) continue;
+      desenharSerra(ctx, o.x, o.y, s.r, t, at.destaque === o && op.piscaMorte);
     }
     // 3) lasers
     for (let i = 0; i < n; i++) {
@@ -36,7 +75,7 @@ const Render = (() => {
       const limX = hw + 12, limY = hh + 12;
       for (let i = 0; i < n; i++) {
         const o = vivos[i], s = o.s;
-        if (s.k !== BALA || t < s.t0) continue;
+        if (s.k !== BALA || t < s.t0 || o.morto) continue;
         if (o.x < -limX || o.x > limX || o.y < -limY || o.y > limY) continue;
         ctx.drawImage(spriteBala(s, at.destaque === o && op.piscaMorte), (o.x - s.r + 0.5) | 0, (o.y - s.r + 0.5) | 0);
       }
@@ -111,8 +150,12 @@ const Render = (() => {
       if (!pisca && !final) continue;
       ctx.fillStyle = final ? PAL.branco : PAL.perigoClaro;
       if (a.tipo === 'caixa') {
-        const w = comp.hw * a.largura, h = comp.hh * a.altura;
-        tracejado(-w, -h, w * 2, h * 2);
+        const w = comp.hw * a.largura, h = comp.hh * a.altura, f = a.forma || est.forma;
+        if (f && f !== 'retangulo') {
+          // forma nova (ou a de agora com outro tamanho): contorno tracejado
+          ctx.save(); ctx.strokeStyle = ctx.fillStyle; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+          formaCaixa(ctx, f, w, h); ctx.stroke(); ctx.restore();
+        } else tracejado(-w, -h, w * 2, h * 2);
       } else if (a.tipo === 'girar') {
         ctx.save(); ctx.rotate((a.angulo - est.angulo) * Math.PI / 180); tracejado(-bw, -bh, bw * 2, bh * 2); ctx.restore();
       } else if (a.tipo === 'escuro') {
@@ -125,6 +168,10 @@ const Render = (() => {
       } else if (a.tipo === 'espelho' && a.eixo && alma) {
         const q = Patterns.espelhar(a.eixo, alma.x, alma.y, { x: 0, y: 0 });
         tracejado(q.x - 6, q.y - 6, 12, 12);
+      } else if (a.tipo === 'modo' && a.modo !== est.modo) {
+        const ic = Sprites.desenho('modo_' + a.modo, final ? PAL.branco : PAL.ouro);
+        ctx.drawImage(ic, -14, Math.round(-bh + 6), 28, 28);
+        tracejado(-18, Math.round(-bh + 2), 36, 36);
       }
     }
   }
@@ -134,6 +181,92 @@ const Render = (() => {
   }
   function setasV(ctx, x, y, dir) {
     for (let k = 0; k < 4; k++) ctx.fillRect(Math.round(x - 3 + k), Math.round(y + dir * k), 7 - k * 2, 1);
+  }
+
+  // Caminho da forma da caixa (retângulo, círculo ou triângulo com a ponta pra cima).
+  function formaCaixa(ctx, forma, bw, bh) {
+    ctx.beginPath();
+    if (forma === 'circulo') ctx.arc(0, 0, Math.min(bw, bh), 0, Math.PI * 2);
+    else if (forma === 'triangulo') { ctx.moveTo(0, -bh); ctx.lineTo(bw, bh); ctx.lineTo(-bw, bh); ctx.closePath(); }
+    else ctx.rect(-bw, -bh, bw * 2, bh * 2);
+  }
+
+  // Serra: disco com dentes girando.
+  function desenharSerra(ctx, x, y, r, t, branca) {
+    const dentes = 8, giro = t * 9;
+    ctx.fillStyle = branca ? PAL.branco : PAL.perigoEscuro;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = branca ? PAL.branco : PAL.perigo;
+    ctx.beginPath(); ctx.arc(x, y, r - 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PAL.perigoClaro;
+    for (let k = 0; k < dentes; k++) {
+      const a = giro + k * Math.PI * 2 / dentes;
+      ctx.fillRect(Math.round(x + Math.cos(a) * r) - 1, Math.round(y + Math.sin(a) * r) - 1, 2, 2);
+    }
+    ctx.fillStyle = PAL.perigoEscuro; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+  }
+  // Zona PARE: quadrado laranja listrado com "pausa"; MOVA: contorno verde tracejado com setas.
+  function desenharZona(ctx, s, t, batida, aviso) {
+    const x0 = Math.round(s.x - s.larg / 2), y0 = Math.round(s.y - s.alt / 2), w = Math.round(s.larg), h = Math.round(s.alt);
+    if (s.pare) {
+      ctx.fillStyle = PAL.laranjaEscuro;
+      if (!aviso) { ctx.globalAlpha *= 0.35; ctx.fillRect(x0, y0, w, h); ctx.globalAlpha /= 0.35; }
+      ctx.fillStyle = PAL.laranja;
+      ctx.fillRect(x0, y0, w, 2); ctx.fillRect(x0, y0 + h - 2, w, 2); ctx.fillRect(x0, y0, 2, h); ctx.fillRect(x0 + w - 2, y0, 2, h);
+      ctx.fillRect(Math.round(s.x) - 4, Math.round(s.y) - 5, 3, 10); ctx.fillRect(Math.round(s.x) + 1, Math.round(s.y) - 5, 3, 10);
+    } else {
+      ctx.fillStyle = PAL.verde;
+      const fase = Math.floor(t * 12) % 6;
+      for (let i = fase; i < w; i += 6) { ctx.fillRect(x0 + i, y0, 3, 1); ctx.fillRect(x0 + w - 1 - i, y0 + h - 1, 3, 1); }
+      for (let i = fase; i < h; i += 6) { ctx.fillRect(x0, y0 + h - 1 - i, 1, 3); ctx.fillRect(x0 + w - 1, y0 + i, 1, 3); }
+      for (const d of [-1, 1]) {
+        const cx = Math.round(s.x + d * 6), cy = Math.round(s.y);
+        for (let k = 0; k < 3; k++) ctx.fillRect(cx + d * k, cy - 2 + k, 1, 5 - k * 2);
+      }
+    }
+  }
+  function anelPortal(ctx, x, y, t, dir) {
+    const R = CONFIG.perigos.portal.raio;
+    for (let k = 0; k < 12; k++) {
+      const a = dir * t * 3 + k * Math.PI / 6;
+      ctx.fillStyle = k % 2 ? PAL.roxo : PAL.almaClara;
+      ctx.fillRect(Math.round(x + Math.cos(a) * R), Math.round(y + Math.sin(a) * R), 2, 2);
+    }
+  }
+
+  // Desenho do modo da alma (no espaço da caixa, depois da alma). r = Sim.Corrida.
+  function modoAlma(ctx, r, alma, t) {
+    const m = r.modo, a = r.alma;
+    if (m === 'trilhos') {
+      const ys = r.trilhosY();
+      for (let i = 0; i < ys.length; i++) {
+        ctx.fillStyle = i === a.trilhoAlvo ? PAL.almaClara : PAL.fundo3;
+        for (let x = -r.lim.x - 4; x < r.lim.x + 4; x += 6) ctx.fillRect(Math.round(x), Math.round(ys[i]), 3, 1);
+      }
+    } else if (m === 'escudo') {
+      // arco de ~100° virado pro lado escolhido
+      const S = CONFIG.modos.escudo, ang = [-90, 0, 90, 180][a.escudo | 0] * Math.PI / 180, ab = S.abertura / 2 * Math.PI / 180;
+      ctx.fillStyle = PAL.branco;
+      for (let k = -8; k <= 8; k++) {
+        const q = ang + ab * k / 8;
+        for (const rr of [S.raio, S.raio + 1]) ctx.fillRect(Math.round(alma.x + Math.cos(q) * rr), Math.round(alma.y + Math.sin(q) * rr), 1, 1);
+      }
+      ctx.globalAlpha = 0.25; ctx.fillStyle = PAL.almaClara;
+      for (let k = 0; k < 24; k++) { const q = k * Math.PI / 12; ctx.fillRect(Math.round(alma.x + Math.cos(q) * S.raio), Math.round(alma.y + Math.sin(q) * S.raio), 1, 1); }
+      ctx.globalAlpha = 1;
+    } else if (m === 'gravidade') {
+      // setinha pro lado da gravidade
+      const g = r.est.grav || 1, y = Math.round(alma.y + g * 9);
+      ctx.fillStyle = PAL.almaClara;
+      ctx.fillRect(Math.round(alma.x) - 2, y, 5, 1); ctx.fillRect(Math.round(alma.x) - 1, y + g, 3, 1); ctx.fillRect(Math.round(alma.x), y + 2 * g, 1, 1);
+    } else if (m === 'gelo') {
+      // brilho de gelo piscando em volta
+      ctx.fillStyle = '#c8f4ff';
+      for (let k = 0; k < 3; k++) {
+        const q = t * 2 + k * 2.1;
+        if (Math.sin(t * 9 + k * 2) > 0.2) ctx.fillRect(Math.round(alma.x + Math.cos(q) * 8), Math.round(alma.y + Math.sin(q) * 8), 1, 1);
+      }
+    }
   }
 
   function spriteBala(s, branco) {
@@ -175,7 +308,7 @@ const Render = (() => {
     let destaque = null;
     for (let i = 0; i < at.n; i++) {
       const o = at.vivos[i], s = o.s;
-      if (s.k !== BALA || t < s.t0) continue;
+      if (s.k !== BALA || t < s.t0 || o.morto) continue;
       if (at.destaque === o && op.piscaMorte) { destaque = o; continue; }
       const sp = spritePx(s);
       const x0 = ((o.x - s.r + 0.5) | 0) + hw, y0 = ((o.y - s.r + 0.5) | 0) + hh;
@@ -222,6 +355,56 @@ const Render = (() => {
     const forte = final || pisca;
     const red = op.reduzido;
     switch (s.k) {
+      case LABIRINTO: {
+        // a primeira linha do labirinto "fantasma" na borda de entrada, com o buraco marcado
+        const off = s.larg + 2;                                          // logo dentro da borda de entrada
+        ctx.globalAlpha = forte ? 0.32 : 0.15;
+        desenharLabirinto(ctx, s, off, false, off);
+        ctx.globalAlpha = 1;
+        if (forte) {
+          ctx.fillStyle = final ? PAL.branco : PAL.perigoClaro;
+          const L = s.larg / 2, g0 = -s.extU + s.buraco[0] * s.cel + L, g1 = g0 + s.cel - 2 * L;
+          const v = Patterns.linhaLabirinto(s, off, 0);
+          for (const u of [g0 - 2, g1 + 2]) { const x = s.horiz ? v : u, y = s.horiz ? u : v; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3); }
+        }
+        break;
+      }
+      case SERRA: {
+        // onde a serra nasce e pra onde ela vai
+        if (!forte) break;
+        ctx.globalAlpha = 0.6; desenharSerra(ctx, s.x, s.y, s.r, t, false); ctx.globalAlpha = 1;
+        ctx.fillStyle = PAL.perigoClaro;
+        const vv = Math.hypot(s.vx, s.vy) || 1;
+        for (let k = 1; k <= 4; k++) ctx.fillRect(Math.round(s.x + s.vx / vv * (s.r + k * 5)), Math.round(s.y + s.vy / vv * (s.r + k * 5)), 2, 2);
+        break;
+      }
+      case BLOCO: {
+        // sombra no chão onde o bloco vai cair
+        if (t >= s.tQ) break;
+        ctx.globalAlpha = forte ? 0.35 : 0.18; ctx.fillStyle = PAL.perigo;
+        ctx.fillRect(Math.round(s.x - s.larg / 2), Math.round(s.yFim), Math.round(s.larg), Math.round(s.alt));
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case ZONA: {
+        ctx.globalAlpha = forte ? 0.7 : 0.35;
+        desenharZona(ctx, s, t, 0, true);
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case TELEPORTE: {
+        if (!forte) break;
+        ctx.globalAlpha = 0.5; anelPortal(ctx, s.x, s.y, t, 1); anelPortal(ctx, s.x2, s.y2, t, -1); ctx.globalAlpha = 1;
+        break;
+      }
+      case PLATAFORMA: {
+        // onde a plataforma vai aparecer: contorno tracejado (não é perigo: cor da alma)
+        if (!forte) break;
+        ctx.fillStyle = PAL.almaClara;
+        const x0 = Math.round(s.x - s.larg / 2), y0 = Math.round(s.y), esp = CONFIG.modos.plataforma.espessura;
+        for (let i = 0; i < s.larg; i += 4) { ctx.fillRect(x0 + i, y0, 2, 1); ctx.fillRect(x0 + i, y0 + esp - 1, 2, 1); }
+        break;
+      }
       case BALA: {
         if (s.av === 'faixa') {
           const d = s.r * 2;
@@ -400,7 +583,7 @@ const Render = (() => {
     const vertical = s.eixoAlinhado && s.ang === -90;
     const flick = op.frame % 2 === 0;
     ctx.save();
-    if (!s.eixoAlinhado) ctx.rotate(s.ang * Math.PI / 180);
+    if (!s.eixoAlinhado) ctx.rotate((s.giro && o.ang !== undefined ? o.ang : s.ang) * Math.PI / 180);
     ctx.globalAlpha = alpha;
     const faixa = (p, larg, cor) => {
       ctx.fillStyle = cor;
@@ -417,6 +600,35 @@ const Render = (() => {
       faixa(p, Math.max(1, w * 0.4), flick ? PAL.perigoClaro : PAL.branco);
     }
     ctx.restore();
+  }
+
+  // Labirinto vivo: as linhas de parede (com o buraco) e as paredes do meio das faixas.
+  // ate = só até essa distância pra dentro da caixa (o aviso mostra só a primeira linha).
+  function desenharLabirinto(ctx, s, off, branco, ate) {
+    const L = s.larg, ext = s.extV + L, pad = padraoListras(ctx);
+    const ret = (u0, v0, du, dv) => {                                   // retângulo em (u, v) → tela
+      if (s.horiz) ctx.fillRect(Math.round(v0), Math.round(u0), Math.round(dv), Math.round(du));
+      else ctx.fillRect(Math.round(u0), Math.round(v0), Math.round(du), Math.round(dv));
+    };
+    const dentro = (v) => Math.abs(v) < ext && (ate === undefined || s.dir * (v - s.v0) <= ate);
+    for (let j = 0; j < s.n; j++) {
+      const v = Patterns.linhaLabirinto(s, off, j);
+      const g0 = -s.extU + s.buraco[j] * s.cel + L / 2, g1 = g0 + s.cel - L;
+      if (dentro(v)) {
+        ctx.fillStyle = branco ? PAL.branco : pad;
+        const esq = s.buraco[j] > 0, dir = s.buraco[j] < s.nc - 1;         // buraco na borda vai até ela
+        if (esq) ret(-s.extU - 2, v - L / 2, g0 + s.extU + 2, L);
+        if (dir) ret(g1, v - L / 2, s.extU + 2 - g1, L);
+        ctx.fillStyle = branco ? PAL.branco : PAL.perigoClaro;           // beiradas do buraco brilhando
+        if (esq) ret(g0 - 1, v - L / 2, 1, L);
+        if (dir) ret(g1, v - L / 2, 1, L);
+      }
+      if (j > s.n - 2 || ate !== undefined) continue;
+      const vm = Patterns.linhaLabirinto(s, off, j + 0.5);
+      if (Math.abs(vm) > ext + s.cel / 2) continue;
+      ctx.fillStyle = branco ? PAL.branco : pad;
+      for (const e of s.paredes[j]) ret(-s.extU + e * s.cel - L / 2, vm - s.cel / 2 - L / 2, L, s.cel + L);
+    }
   }
 
   function desenharParede(ctx, o, t, hw, hh, destaque, op) {
@@ -487,5 +699,5 @@ const Render = (() => {
     ctx.fillRect(sx, sy, 1, 1);
   }
 
-  return { ataques, avisos, hitboxes, escuridao, avisosMods };
+  return { ataques, avisos, hitboxes, escuridao, avisosMods, modoAlma, formaCaixa };
 })();

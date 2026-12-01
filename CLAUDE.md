@@ -1,96 +1,55 @@
 # Dodge
 
-Jogo arcade 2D de navegador: uma alma presa numa caixa desvia de ataques que caem no ritmo de músicas chiptune procedurais. Um toque = morte, barra de %, restart instantâneo. Design completo em `DESIGN.md` (fonte da verdade; decisões registradas no fim dele).
+Jogo de ritmo neon de navegador: um quadrado ciano desvia de ataques que caem no ritmo de músicas chiptune procedurais. Encostou, morreu; barra de %, restart instantâneo, modo prática. **Tudo num `index.html` só.** Design e decisões em `DESIGN.md` (a direção atual fica no topo; o resto é histórico da versão clássica).
 
 ## Fase atual
-- **Fase 1** (núcleo): completa e no ar em https://l30tl.github.io/DODGE/ (GitHub Pages, branch `main`).
-- **OVERHAUL** (veja `DESIGN.md › OVERHAUL`): Etapa 0 (auditoria) concluída e aprovada. **Sessão 1 (fundação) concluída em 17/11/2026** (versão 0.2.0-dev): simulação pura, render separado, save v2, captura de erros, validador, 24 testes, bugs B01–B17, B19, B20 corrigidos (B18 fica pra Etapa 5). **Sessão 2 (editor) concluída em 17/11/2026** (0.3.0-dev): modificadores da caixa (encolher, girar, escurecer, inverter, espelho) no motor, editor completo (linha do tempo com a música, ímã, paleta, inspetor, prévia, tocar, testar daqui, desfazer, salvamento automático), Minhas Fases, B21. **Sessão 3 concluída** (0.4.0-dev): verificar vencendo do começo + solver, código curto de compartilhar e importar, filtro de palavrão, jogar fases criadas, B22. **Sessão 4 concluída** (0.5.0-dev): moedas comuns, guarda-roupa/loja/coleção, avatar em 7 camadas, 16 conquistas, missões diárias/semanais, save v3. **Sessão 5 concluída** (0.6.0-dev): treino com checkpoints, modo infinito, inglês, Demons travados por estrelas, perfil (nick, efeitos, emblemas, molduras), save v4, B23–B24. **Sessão 6 concluída** (0.7.0-dev): solver novo (1/60 s, passo inteiro seguro, prova construtiva — as 3 fases oficiais PROVADAS), 500 restarts, infinito 30 min, fuzzing do editor, macaco no navegador, sondas sem internet/armazenamento cheio, painel F3, B25–B26. **ETAPA 1 COMPLETA — parado esperando o usuário testar.** Depois: Sessão 7 (Etapa 2). Histórico em `CHANGELOG.md`, bugs em `BUGS.md`.
+- **DODGE neon 1.0.0 (01/12/2026)**: núcleo sólido, 3 fases (First Pulse · Easy · 110 BPM, Neon Rain · Normal · 128 BPM, Overclock · Hard · 150 BPM), polimento geral, testes. No ar em https://l30tl.github.io/DODGE/ (GitHub Pages, branch `main`).
+- **Versão clássica** (pixel art, multi-arquivo; editor, solver, loja, modos da alma, perigos novos — até a Etapa 2 do overhaul, 0.9.0-dev) congelada em `classico/`: jogável em `/DODGE/classico/`, mesmos saves, todos os testes. É a referência pra portar coisas pro neon.
+- Fora do escopo por enquanto (o código já tem os ganchos): contas/Dodge ID, Firebase, editor de fases, loja, skins, SDK do CrazyGames.
+- **Próximo passo sugerido: o editor de fases** (usa o formato das fases, o validador `Engine.validate` e o `Solver` que já estão no `index.html`; o editor da versão clássica serve de referência).
 
-## Plano do overhaul por sessão
-Ordem combinada: o que falta do roadmap original entra antes das etapas novas; a fundação da Etapa 1 vem primeiro porque o editor, o solver e os testes dependem dela.
-
-| Sessão | Conteúdo | Para pra testar? |
+## Estrutura do `index.html` (um `<script>`, seções nesta ordem)
+| Seção | Objetos | Papel |
 |---|---|---|
-| S1 | Fundação: simulação pura (`sim.js`, sem canvas, roda no Node), `node --test`, save v2 (migração, backup, recuperação), captura global de erros, correção dos bugs B01–B18 possíveis já, `CHANGELOG.md` | — |
-| S2–S3 | Fase 2 que falta: editor (linha do tempo em batidas com música, modificadores da caixa, testar de qualquer ponto, verificar vencendo, solver antes de publicar, código curto validado, filtro de palavrão, desfazer/refazer, salvamento automático) | — |
-| S4–S5 | Fase 3 que falta: moedas comuns + loja de visual, conquistas, missões diárias/semanais, avatar em camadas, efeitos de nick, emblemas, molduras, coleção, modo treino, modo infinito, inglês, Demons destravados por estrelas | — |
-| S6 | Resto da Etapa 1: solver novo (grade, 1/60 s, curva de aperto, assistir o bot), estresse (500 restarts, 2000 projéteis, infinito 30 min), fuzzing, casos de borda, painel F3, navegadores | **sim** |
-| S7–S8 | Etapa 2: modos da alma (livre, gravidade, trilhos, escudo, gelo, mini) + perigos novos + chefes + "mapa musical" (ataques nas notas reais da música) + áudio com mais qualidade no mesmo estilo | — |
-| S9–S14 | Etapa 3: um mundo por sessão (5 fases + chefe, músicas próprias, solver) | **a cada mundo** |
-| S15 | 4 Demons extras, terminando no Extreme Demon | sim |
-| S16 | Etapa 4 (mais viciante) | — |
-| S17–S18 | Etapa 5 (polimento, checklist completa) | — |
-| S19 | Etapa 6 (QA final + relatório) | fim |
-| — | Fase 4 (online/Firebase): depende do usuário criar o projeto no Firebase | — |
+| 1 CONFIG | `CFG` | Todos os números de ajuste (cores, dificuldades e aviso mínimo, arena, jogador, dash, morte, áudio, toque, solver) |
+| 2 ÚTEIS/TEXTOS/SAVE | `clamp`…, `TXT`, `Store` | Todo texto visível (inglês) em `TXT`; save `dodge.neon.v1` (versionado, `sane`, mescla entre abas, cópia `.corrupt`, importa configs da clássica) |
+| 3 ÁUDIO | `SONGS`, `compileSong`, `getSong`, `Audio` | Músicas como dados (seções = checkpoints) compiladas em notas (puro); sequenciador com vozes persistentes no AudioContext; efeitos; `Audio.position()` é o relógio do jogo |
+| 4 INPUT | `Input` | Teclado (setas/WASD, espaço/shift, R, Esc/P), fila de navegação dos menus, joystick flutuante e dash por toque |
+| 5 FASES | `LEVELS` | As fases como dados `{ id, name, difficulty, bpm, song, length, checkpoints, events: [{ beat, type, params }] }` |
+| 6 ENGINE | `Engine`, `Solver` | PURO (roda no Node): validador/esquema, compilação analítica, `Engine.Run` (uma tentativa: movimento, dash, colisão em sub-passos, orbe teleguiado, arena), solver (grade + região vencedora + prova no engine; busca em feixe pros orbes) |
+| 7 RENDER | `View`, `Draw`, `FX`, `Scene` | Canvas 1280×720 com letterbox e DPR, texto espaçado, brilhos pré-renderizados, partículas em pool, tremida/flash/zoom, arena, avisos, ataques, jogador |
+| 8 UI | `Platform`, `UI` | Ganchos de plataforma (no-op); telas boot/title/levels/settings/game, botões (hover, clique, teclado, toque), HUD, prática, morte, pausa, fase completa, aviso de girar o celular |
+| 9 LOOP/BOOT | `boot`, `debug` | Eventos, loop em rAF (áudio também agendado por timer), `window.DODGE` (+ `DODGE.debug` pros testes) |
 
-Distribuição planejada de dificuldades (~40 fases, todas passam no solver):
-Mundo 1 Caixa: Fácil, Fácil, Normal, Fácil (respiro), Normal, chefe Normal · Mundo 2 Gravidade: Fácil, Normal, Normal, Fácil (respiro), Difícil, chefe Difícil · Mundo 3 Trilhos: Normal, Difícil, Difícil, Normal (respiro), Dificílimo, chefe Dificílimo · Mundo 4 Escudo: Difícil, Dificílimo, Dificílimo, Difícil (respiro), Insano, chefe Insano · Mundo 5 Gelo: Dificílimo, Insano, Insano, Dificílimo (respiro), Demon Fácil, chefe Demon Fácil · Mundo 6 Caos: Insano, Demon Fácil, Demon Médio, Insano (respiro), Demon Difícil, chefe Demon Difícil · Extras: Demon Médio, Demon Difícil, Demon Insano, Extreme Demon.
-As 3 fases atuais (Despertar, Correnteza, Prensa) entram no Mundo 1, refeitas, mantendo os mesmos ids (o save delas não se perde).
-
-## Estrutura
-HTML5 Canvas + JavaScript puro, sem frameworks e sem build. Scripts clássicos carregados em ordem pelo `index.html`; cada arquivo expõe um objeto global.
-
-| Arquivo | Global | Papel |
-|---|---|---|
-| `erros.js` | `Erros` | Captura global de erros (carrega primeiro): aviso discreto + registro copiável |
-| `config.js` | `CONFIG` | Todos os números de ajuste, comentados (inclui `limites`, `sim`, `render`, `save`) |
-| `criadas.js` | `Criadas` | Fases criadas no editor (`dodge.criadas`): versão/migrações, backup, corrompido, mescla entre abas, lixeira |
-| `filtro.js` | `Filtro` | PURO: filtro de palavrão (nomes) |
-| `codigo.js` | `Codigo` | PURO: código curto de compartilhar fase (`DG1Z.…`), gerar e ler com todas as proteções |
-| `progresso.js` | `Progresso` | PURO: economia (moedas comuns), missões diárias/semanais, conquistas, loja |
-| `save.js` | `Save` | Save v4 (`dodge.save`): migrações, backup, recuperação de corrompido, mescla entre abas, regras de progresso (`registrarMorte`, `registrarVitoria`) |
-| `textos-en.js` | `TEXTOS.en` | Todos os textos em inglês (mesmas chaves do `TEXTOS.pt`) |
-| `ui.js` | `TEXTOS`, `t()`, `Idioma`, `PAL`, `Fonte`, `Sprites`, `UI`, `Controles` | Textos, paleta, fonte pixel própria, ícones, botões/sliders e telas de menu (título, fases, config, calibração) |
-| `audio.js` | `Sound` | Sequenciador chiptune (pulso 25%/12,5%, triangular, ruído, bumbo), músicas, efeitos, relógio do jogo |
-| `avatar.js` | `Avatar` | A alma como dado: uma camada `{ peca, cor }` por categoria (corpo, padrão, olhos, boca, cabeça, extra, rastro); catálogo de peças com preço ou trava |
-| `input.js` | `Input` | Teclado (setas/WASD) e arrasto em qualquer lugar da tela (mouse 1:1, dedo com sensibilidade, ancorado no toque) |
-| `patterns.js` | `Patterns` | PURO: validador de fases, os 7 padrões → specs analíticas, pool do tamanho do pico, colisão (SDF) |
-| `infinito.js` | `Infinito` | PURO: gerador do modo infinito (um segmento por volta da música, por semente) |
-| `sim.js` | `Sim` | PURO: `Sim.Corrida` = uma tentativa (movimento, sub-passos, raspão, moedas, morte, vitória). Jogo, bots e testes usam a mesma |
-| `render.js` | `Render` | Desenho dos ataques (avisos, balas — em camada de pixels quando são muitas —, lasers, paredes, moedas, hitboxes) |
-| `levels.js` | `Levels` | Fases como dados `{ id, nome, autor, dificuldade, musica, bpm, duracaoBatidas, eventos }` |
-| `game.js` | `Game` | Loop, navegação, tela de jogo: lê o tempo do áudio, passa a entrada pra `Sim.Corrida` e transforma os eventos em som/partículas/save |
-| `solver.js` | `Solver` | PURO: alcançabilidade a 1/60 s (vencível, aperto, curva), inteira ou aos poucos (`Analise(f).avancar(ms)`), caminho e prova construtiva (`provar`) |
-| `debug.js` | `Debug` | Painel de debug (F3 a qualquer hora, ou `?debug=1`), bot, assistir o solver (S), mapa de mortes |
-| `editor.js` | `Editor`, telas `editor` e `criadas` | Núcleo puro (campos do inspetor, ímã, compilação pra linha do tempo, desfazer) + telas do editor e de Minhas Fases |
-| `profile.js` | telas `visual`, `missoes` | Guarda-roupa + loja + coleção; missões e conquistas (Dodge ID na Fase 4) |
-| `tools/verificar-fases.js` | — | CLI Node: prova que as fases são vencíveis + bots |
-| `tests/*.test.js` | — | Testes `node --test` (padrões, simulação, modificadores, save, criadas, editor, textos); `tests/carregar.js` carrega os scripts no Node |
-| `tools/navegador/*.js` | — | Testes no navegador (Playwright): regressão dos bugs, mouse, estresse, erros |
+Outros arquivos: `tests/*.test.js` (Node, carregam o `<script>` via `tests/jogo.js`), `tools/provar-fases.js` (solver), `tools/navegador/*.js` (Playwright), `classico/` (versão antiga inteira).
 
 ## Como rodar
 ```bash
 python3 -m http.server 8000
 ```
-Abrir http://localhost:8000. Debug: http://localhost:8000/?debug=1
-(F3 abre o debug em qualquer tela. Teclas: H hitbox, I invencível, L câmera lenta, B bot, S assistir o solver, K morrer, 0–9 pula pra 0–90%, [ ] ±5%)
+Abrir http://localhost:8000 (`?debug=1` mostra FPS; `?debug=2` também a hitbox). A versão clássica: http://localhost:8000/classico/
 
-Testes (precisa de Node; nenhuma biblioteca):
+Testes (Node; nenhuma biblioteca):
 ```bash
-node --test                              # 64 testes, ~70 s
-node tools/verificar-fases.js            # prova que as fases são vencíveis + bots
-DETALHE=1 node tools/verificar-fases.js prensa
-node tools/navegador/regressao.js        # com o servidor ligado; precisa do Playwright
-node tools/navegador/editor.js           # o editor de ponta a ponta (criar, editar, desfazer, tocar, testar)
-node tools/navegador/modificadores.js    # caixa girada/encolhida/escura/invertida/espelhada
-node tools/navegador/compartilhar.js     # verificar vencendo, código, importar, filtro, jogar fase criada
-node tools/navegador/progresso.js        # save v2→v3, moedas jogando, missões, conquista, loja
-node tools/navegador/sessao5.js          # treino (checkpoints), perfil, modo infinito
-node tools/navegador/macaco.js 60        # toques/teclas/roda aleatórios em todas as telas
-node tools/estresse-infinito.js 30       # modo infinito 30 min de jogo na simulação (Node)
+node --test tests/*.test.js              # engine + as 3 fases provadas (~40 s)
+node tools/provar-fases.js               # prova cada fase do começo e de cada checkpoint (DETALHE=1 mostra o aperto)
+node tools/navegador/jogo.js             # ponta a ponta no navegador (~5 min; --rapido pula as fases 2 e 3)
+node tools/navegador/desempenho.js       # tempo do jogo por frame em tela de celular, CPU normal e 4× mais lenta
 ```
+Os testes de navegador precisam do servidor ligado e do Playwright (já instalado no ambiente). A versão clássica tem os dela: `cd classico && node --test`, `node classico/tools/verificar-fases.js`, `node classico/tools/navegador/*.js`.
 
 ## Regras de trabalho
-- **Falar sempre em português** com o usuário.
-- Seguir as etapas do overhaul na ordem e parar nos pontos combinados (fim da Etapa 1 e a cada mundo).
+- **Falar sempre em português** com o usuário (a UI do jogo é em inglês).
 - Perguntar antes de instalar qualquer ferramenta.
-- Registrar bugs em `BUGS.md` (reproduzir, causa, correção, teste) e mudanças em `CHANGELOG.md`.
-- Edições pontuais; não reescrever arquivos inteiros sem necessidade.
+- Registrar bugs em `BUGS.md` (os do neon começam em N01; B01–B28 são da clássica) e mudanças em `CHANGELOG.md`.
+- Edições pontuais; não reescrever o `index.html` inteiro sem necessidade. Manter as seções na ordem.
 - Testar num servidor local sem erros no console antes de dizer que terminou.
-- Rodar `tools/verificar-fases.js` depois de mexer em fases ou padrões.
+- Rodar `tools/provar-fases.js` (ou `node --test tests/*.test.js`) depois de mexer em fases, ataques ou no engine. **Nenhum padrão pode ser impossível**: cada fase tem que ser provada do começo e de cada checkpoint, sem dash; o centro tem que estar livre na virada de cada seção (a prática renasce ali).
+- Todo ataque tem aviso (mínimo por dificuldade em `CFG.diff`); orbe teleguiado nunca atravessa um checkpoint.
 - Commit a cada parte que funciona; push no fim de cada sessão.
-- Atualizar `DESIGN.md` (seção Decisões) e este arquivo quando algo mudar.
-- O tempo do jogo vem de `Sound.posicao()` (relógio do áudio), nunca de frames.
-- Lógica de jogo nova vai pro lado PURO (`patterns.js`/`sim.js`/`save.js`) com teste; desenho vai pro `render.js`/`game.js`.
-- Mudou o formato do save? Suba `Save.VERSAO` e escreva a migração em `MIGRACOES` (com teste).
-- Nenhum número mágico de jogabilidade fora do `config.js`. Todo texto visível em `TEXTOS`.
+- **Merge no `main` no fim de cada etapa: autorizado pelo usuário** (17/11/2026). PR do branch de trabalho pro `main`, merge com commit de merge (não squash), depois o branch avança pro `main`.
+- Atualizar `DESIGN.md` (Decisões do neon) e este arquivo quando algo mudar.
+- O tempo do jogo vem de `Audio.position()` (relógio do áudio), nunca de frames.
+- Lógica de jogo nova vai pro lado PURO (ENGINE) com teste; desenho vai pro RENDER/UI.
+- Mudou o formato do save? Suba `v` e trate em `Store.sane` (com teste). Nenhum save pode ser perdido.
+- Nenhum número mágico de jogabilidade fora do `CFG`. Todo texto visível em `TXT`.

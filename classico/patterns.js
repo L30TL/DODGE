@@ -22,7 +22,9 @@
 
 const Patterns = (() => {
   // tipos de spec (números são mais rápidos que strings no loop)
-  const BALA = 1, LASER = 2, PAREDE = 3, MURO = 4, ORBE = 5, EMISSOR = 6, MOEDA = 7;
+  const BALA = 1, LASER = 2, PAREDE = 3, MURO = 4, ORBE = 5, EMISSOR = 6, MOEDA = 7, PLATAFORMA = 8,
+    SERRA = 9, BLOCO = 10, ZONA = 11, TELEPORTE = 12, LABIRINTO = 13;
+  const MODOS = ['livre', 'gravidade', 'trilhos', 'escudo', 'gelo', 'mini'];
 
   // ======================================================== VALIDAÇÃO ======
   // Toda fase passa por aqui antes de compilar (oficial, do editor ou de código
@@ -36,7 +38,7 @@ const Patterns = (() => {
   const ESQUEMA = {
     chuva: { pos: POS, de: LADOS },
     fogo: { pos: POS, eixo: ['h', 'v'], alternar: 'bool' },
-    laser: { pos: POS, orient: 'orient', larg: NUM(2, 120), dur: NUM(0.05, 64), ate: POS },
+    laser: { pos: POS, orient: 'orient', larg: NUM(2, 120), dur: NUM(0.05, 64), ate: POS, giro: NUM(-720, 720) },
     paredes: { modo: ['buraco'], eixo: ['h', 'v'], de: LADOS, centro: POS, espaco: NUM(8, 400), fechar: NUM(0.05, 16),
       segurar: NUM(0, 64), abrir: NUM(0.05, 16), larg: NUM(2, 80) },
     espiral: { x: NUM(-1, 1), y: NUM(-1, 1), bracos: INT(1, 16), giro: NUM(-1440, 1440), dur: NUM(0.25, 64),
@@ -45,10 +47,29 @@ const Patterns = (() => {
     anel: { x: NUM(-1, 1), y: NUM(-1, 1), quantidade: INT(1, 128), giro: NUM(-3600, 3600), raio: NUM(2, 120) },
     moeda: { x: NUM(-1, 1), y: NUM(-1, 1), dur: NUM(0.25, 64), id: INT(0, 2) },
     // modificadores da caixa (não geram projéteis: viram "trilhas" de estado ao longo do tempo)
-    caixa: { largura: NUM(0.2, 1), altura: NUM(0.2, 1), dur: NUM(0, 32) },
+    caixa: { largura: NUM(0.2, 1), altura: NUM(0.2, 1), dur: NUM(0, 32), x: NUM(-1, 1), y: NUM(-1, 1),
+      forma: ['retangulo', 'circulo', 'triangulo'] },
+    // câmera (só visual): zoom, tremida forte e inversão das cores (no "drop" da música)
+    camera: { zoom: NUM(0.5, 2), tremida: NUM(0, 20), inverter: 'bool', dur: NUM(0, 32) },
+    // chefe: criatura fora da caixa; a vida esvazia com a música até o fim do evento
+    chefe: { lado: ['cima', 'esquerda', 'direita'], dur: NUM(1, 512) },
     girar: { angulo: NUM(-1440, 1440), dur: NUM(0, 32) },
     escuro: { nivel: NUM(0, 1), raio: NUM(12, 200), dur: NUM(0, 32) },
     inverter: { x: 'bool', y: 'bool' },
+    // portal: troca o modo da alma (livre, gravidade, trilhos, escudo, gelo, mini)
+    modo: { modo: MODOS, lado: ['baixo', 'cima'], linhas: INT(3, 5) },
+    // plataforma (só tem efeito no modo gravidade: dá pra ficar em cima dela)
+    plataforma: { x: NUM(-1, 1), y: NUM(-1, 1), larg: NUM(8, 288), dur: NUM(0.25, 64) },
+    // serra que quica nas paredes da caixa
+    serra: { x: NUM(-1, 1), y: NUM(-1, 1), ang: NUM(-360, 360), dur: NUM(0.25, 64) },
+    // bloco que cai e vira chão (enquanto cai, mata; depois é sólido)
+    bloco: { x: NUM(-1, 1), larg: NUM(8, 200), alt: NUM(8, 120), dur: NUM(0.25, 64) },
+    // zona PARE (morre se se mexer dentro) ou MOVA (morre se parar dentro)
+    zona: { modo: ['pare', 'mova'], x: NUM(-1, 1), y: NUM(-1, 1), larg: NUM(12, 288), alt: NUM(12, 184), dur: NUM(0.25, 64) },
+    // labirinto vivo: entra pela borda "de" e anda uma casa a cada "passo" batidas
+    labirinto: { de: LADOS, colunas: INT(3, 8), linhas: INT(1, 48), passo: NUM(0.5, 8), semente: INT(0, 99999), larg: NUM(2, 16) },
+    // portais de teleporte: entrar num leva pro outro
+    portal: { x: NUM(-1, 1), y: NUM(-1, 1), x2: NUM(-1, 1), y2: NUM(-1, 1), dur: NUM(0.25, 64) },
     espelho: { ativo: 'bool', eixo: ['x', 'y', 'xy'] },
   };
   const DIFICULDADES = ['facil', 'normal', 'dificil', 'dificilimo', 'insano', 'demonio'];
@@ -80,8 +101,9 @@ const Patterns = (() => {
       case 'paredes': return ev.modo === 'buraco' ? n(ev.centro) : 2;
       case 'espiral': return 1 + Math.max(1, Math.round((ev.dur !== undefined ? ev.dur : 4) * (ev.cadencia || 2))) * (ev.bracos || 3);
       case 'teleguiada': return ev.quantidade || 3;
+      case 'serra': case 'bloco': case 'zona': case 'portal': case 'labirinto': return 1;
       case 'anel': return 1 + (ev.quantidade || 12);
-      case 'caixa': case 'girar': case 'escuro': case 'inverter': case 'espelho': return 0;
+      case 'caixa': case 'girar': case 'escuro': case 'inverter': case 'espelho': case 'modo': case 'camera': case 'chefe': return 0;
       default: return 1;
     }
   }
@@ -171,6 +193,7 @@ const Patterns = (() => {
     let velMax = 0;
     for (const s of specs) if (s.k === BALA) velMax = Math.max(velMax, Math.hypot(s.vx, s.vy), s.vel || 0);
     for (const s of specs) if (s.k === MURO) velMax = Math.max(velMax, s.vel);
+    for (const s of specs) if (s.k === LABIRINTO) velMax = Math.max(velMax, s.velPico);   // desliza rápido na batida
     const trilhas = montarTrilhas(fase.eventos, C);
     return { specs, duracao: fase.duracaoBatidas * B, B, hw, hh, velMax, maxVivos: maxSimultaneos(specs), fase, avisos, trilhas };
   }
@@ -178,10 +201,12 @@ const Patterns = (() => {
   // ===================================================== MODIFICADORES =====
   // Cada modificador muda uma "trilha" de estado: tamanho, ângulo, escuridão da caixa,
   // inversão dos controles, alma espelhada. O estado também é função do tempo.
-  const MODIFICADORES = { caixa: 1, girar: 1, escuro: 1, inverter: 1, espelho: 1 };
+  const MODIFICADORES = { caixa: 1, girar: 1, escuro: 1, inverter: 1, espelho: 1, modo: 1, camera: 1, chefe: 1 };
 
   function montarTrilhas(eventos, C) {
-    const tr = { largura: [], altura: [], angulo: [], escuro: [], raio: [], invX: [], invY: [], espelho: [] };
+    const tr = { largura: [], altura: [], angulo: [], escuro: [], raio: [], invX: [], invY: [], espelho: [], modo: [], grav: [], linhas: [],
+      ox: [], oy: [], forma: [], zoom: [], invCor: [] };
+    const tremidas = [], chefes = [];
     const avisosMod = [];
     const lista = eventos.map((ev, idx) => ({ ev, idx })).filter(x => tem(MODIFICADORES, x.ev.tipo))
       .sort((a, b) => a.ev.batida - b.ev.batida || a.idx - b.idx);
@@ -196,14 +221,27 @@ const Patterns = (() => {
       const aviso = { tipo: ev.tipo, tA: t0 - av, t0, t1: t0 + dur, ev: idx };
       switch (ev.tipo) {
         case 'caixa': {
-          const nada = ev.largura === undefined && ev.altura === undefined;
+          // sem nada: a caixa volta ao normal (tamanho, lugar e forma)
+          const nada = ev.largura === undefined && ev.altura === undefined && ev.x === undefined && ev.y === undefined && ev.forma === undefined;
           const l = nada ? 1 : ev.largura, a = nada ? 1 : ev.altura;
           aviso.largura = l !== undefined ? l : valorTrilha(tr.largura, t0, 1);
           aviso.altura = a !== undefined ? a : valorTrilha(tr.altura, t0, 1);
           if (l !== undefined) tween(tr.largura, 1, t0, dur, l);
           if (a !== undefined) tween(tr.altura, 1, t0, dur, a);
+          if (ev.x !== undefined || nada) tween(tr.ox, 0, t0, dur, nada ? 0 : ev.x);
+          if (ev.y !== undefined || nada) tween(tr.oy, 0, t0, dur, nada ? 0 : ev.y);
+          if (ev.forma !== undefined || nada) { aviso.forma = nada ? 'retangulo' : ev.forma; degrau(tr.forma, t0, aviso.forma); }
           break;
         }
+        case 'camera':
+          // cada evento de câmera diz o estado novo: zoom (1 = normal) e cores (invertidas ou não)
+          tween(tr.zoom, 1, t0, dur, ev.zoom !== undefined ? ev.zoom : 1);
+          degrau(tr.invCor, t0, ev.inverter === true);
+          if (ev.tremida) tremidas.push({ t: t0, forca: ev.tremida });
+          break;
+        case 'chefe':
+          chefes.push({ t0, t1: t0 + (ev.dur || 32) * C.B, lado: ev.lado || 'cima', ev: idx });
+          break;
         case 'girar':
           aviso.angulo = ev.angulo || 0;
           tween(tr.angulo, 0, t0, dur, ev.angulo || 0);
@@ -221,10 +259,16 @@ const Patterns = (() => {
           aviso.eixo = ev.ativo === false ? '' : (ev.eixo || 'x');
           degrau(tr.espelho, t0, aviso.eixo);
           break;
+        case 'modo':
+          aviso.modo = ev.modo || 'livre';
+          degrau(tr.modo, t0, aviso.modo);
+          degrau(tr.grav, t0, ev.lado === 'cima' ? -1 : 1);
+          degrau(tr.linhas, t0, ev.linhas || CONFIG.modos.trilhos.linhas);
+          break;
       }
       avisosMod.push(aviso);
     }
-    return { tr, avisosMod };
+    return { tr, avisosMod, tremidas, chefes };
   }
 
   // Valor de uma trilha no tempo t (transição suave entre o valor anterior e o novo).
@@ -250,7 +294,43 @@ const Patterns = (() => {
     out.invX = valorTrilha(tr.invX, t, false);
     out.invY = valorTrilha(tr.invY, t, false);
     out.espelho = valorTrilha(tr.espelho, t, '');
+    out.modo = valorTrilha(tr.modo, t, 'livre');
+    out.grav = valorTrilha(tr.grav, t, 1);
+    out.linhas = valorTrilha(tr.linhas, t, CONFIG.modos.trilhos.linhas);
+    out.ox = valorTrilha(tr.ox, t, 0) * CONFIG.caixa.deslocX;      // px: a caixa andando pela tela (só visual)
+    out.oy = valorTrilha(tr.oy, t, 0) * CONFIG.caixa.deslocY;
+    out.forma = valorTrilha(tr.forma, t, 'retangulo');
+    out.zoom = valorTrilha(tr.zoom, t, 1);
+    out.invCor = valorTrilha(tr.invCor, t, false);
     return out;
+  }
+
+  // Prende (x, y) dentro da forma da caixa (meias medidas bw, bh já sem a margem). Devolve true se mexeu.
+  function prenderNaForma(forma, bw, bh, p) {
+    if (forma === 'circulo') {
+      const R = Math.min(bw, bh), d = Math.hypot(p.x, p.y);
+      if (d <= R) return false;
+      p.x *= R / d; p.y *= R / d; return true;
+    }
+    if (forma === 'triangulo') {
+      // ponta pra cima: (0, -bh), (bw, bh), (-bw, bh)
+      const V = [[0, -bh], [bw, bh], [-bw, bh]];
+      let dentro = true;
+      for (let i = 0; i < 3; i++) {
+        const [ax, ay] = V[i], [bx, by] = V[(i + 1) % 3];
+        if ((bx - ax) * (p.y - ay) - (by - ay) * (p.x - ax) < 0) { dentro = false; break; }
+      }
+      if (dentro) return false;
+      let melhor = null, dm = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const [ax, ay] = V[i], [bx, by] = V[(i + 1) % 3];
+        const ux = bx - ax, uy = by - ay, k = Math.max(0, Math.min(1, ((p.x - ax) * ux + (p.y - ay) * uy) / (ux * ux + uy * uy)));
+        const qx = ax + ux * k, qy = ay + uy * k, d = Math.hypot(p.x - qx, p.y - qy);
+        if (d < dm) { dm = d; melhor = [qx, qy]; }
+      }
+      p.x = melhor[0]; p.y = melhor[1]; return true;
+    }
+    return false;
   }
 
   // Onde fica a alma espelhada (eixo 'x' espelha esquerda↔direita).
@@ -345,13 +425,15 @@ const Patterns = (() => {
       else { ang = +ev.orient; escala = C.hh; }
       const rad = ang * Math.PI / 180;
       const nx = -Math.sin(rad), ny = Math.cos(rad);
+      const giro = ev.giro ? ev.giro * Math.PI / 180 / C.B : 0;     // rad/s (o laser gira em volta do centro)
+      if (giro && ang === -90) escala = C.hw;
       posicoes.forEach((p, i) => {
         const t0 = C.t(ev.batida + i * (ev.intervalo || 0));
         const p0 = p * escala;
         const p1 = ev.ate !== undefined ? (Array.isArray(ev.ate) ? ev.ate[i] : ev.ate) * escala : p0;
         C.add({ k: LASER, tA: t0 - av, t0, t1: t0 + dur, tF: t0 + dur + CONFIG.ataques.sumicoLaser,
           ang, nx, ny, p0, p1, w: larg, hr: Math.max(1, larg / 2 - CONFIG.ataques.folgaHitbox),
-          eixoAlinhado: ev.orient === undefined || ev.orient === 'v' || ev.orient === 'h',
+          eixoAlinhado: !giro && (ev.orient === undefined || ev.orient === 'v' || ev.orient === 'h'), giro,
           som: 'laser', tSom: t0, tremida: CONFIG.juice.tremidaLaser, flash: CONFIG.juice.flashLaser }, ev, idx);
       });
     },
@@ -462,6 +544,78 @@ const Patterns = (() => {
         C.add({ k: BALA, tA: t0, t0, tF: t0 + tempoSaida(ex, ey, vx, vy, r, C.hw, C.hh),
           x: ex, y: ey, vx, vy, r, hr: Math.max(1, r - CONFIG.ataques.folgaHitbox), av: null }, ev, idx);
       }
+    },
+
+    // { batida, tipo:'serra', x, y, ang, vel, tam, dur, aviso } — serra que anda reto e quica nas paredes
+    serra(ev, C, idx) {
+      const t0 = C.t(ev.batida), tam = ev.tam || CONFIG.perigos.serra.tam, r = tam / 2;
+      const a = (ev.ang !== undefined ? ev.ang : 30) * Math.PI / 180, vel = ev.vel || CONFIG.perigos.serra.vel;
+      C.add({ k: SERRA, tA: t0 - C.aviso(ev), t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 8) * C.B,
+        x: clamp((ev.x || 0) * C.hw, -C.hw + r, C.hw - r), y: clamp((ev.y || 0) * C.hh, -C.hh + r, C.hh - r),
+        vx: Math.cos(a) * vel, vy: Math.sin(a) * vel, r, hr: Math.max(1, r - CONFIG.ataques.folgaHitbox), Lx: C.hw - r, Ly: C.hh - r,
+        som: 'laser', tSom: t0 }, ev, idx);
+    },
+
+    // { batida, tipo:'bloco', x, larg, alt, vel, dur, aviso } — cai do alto (na batida chega no chão)
+    bloco(ev, C, idx) {
+      const t0 = C.t(ev.batida), larg = ev.larg || 40, alt = ev.alt || 24, vel = ev.vel || CONFIG.perigos.bloco.vel;
+      const yFim = C.hh - alt, y0 = -C.hh - alt, tQueda = (yFim - y0) / vel;   // y = topo do bloco
+      C.add({ k: BLOCO, tA: t0 - tQueda - C.aviso(ev), tQ: t0 - tQueda, t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 8) * C.B,
+        x: clamp((ev.x || 0) * C.hw, -C.hw + larg / 2, C.hw - larg / 2), larg, alt, y0, yFim, vel,
+        som: 'parede', tSom: t0, tremida: CONFIG.juice.tremidaParede }, ev, idx);
+    },
+
+    // { batida, tipo:'zona', modo:'pare'|'mova', x, y, larg, alt, dur, aviso }
+    zona(ev, C, idx) {
+      const t0 = C.t(ev.batida);
+      C.add({ k: ZONA, tA: t0 - C.aviso(ev), t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 4) * C.B, pare: ev.modo !== 'mova',
+        x: (ev.x || 0) * C.hw, y: (ev.y || 0) * C.hh, larg: ev.larg || 80, alt: ev.alt || 60 }, ev, idx);
+    },
+
+    // { batida, tipo:'labirinto', de, colunas, linhas, passo, semente, larg, aviso }
+    // Labirinto vivo: entra pela borda "de" e anda uma casa a cada "passo" batidas (desliza rápido no
+    // tempo e para). Cada linha de parede tem um buraco; as paredes do meio de uma faixa nunca separam
+    // o buraco de uma linha do da seguinte, e o buraco nunca pula mais do que dá pra andar num passo:
+    // sempre existe caminho. Mesma semente = mesmo labirinto.
+    labirinto(ev, C, idx) {
+      const cfg = CONFIG.perigos.labirinto, t0 = C.t(ev.batida);
+      const de = ev.de || 'cima', horiz = de === 'esquerda' || de === 'direita';
+      const extV = horiz ? C.hw : C.hh, extU = horiz ? C.hh : C.hw;   // v: eixo do movimento; u: atravessado
+      const nc = ev.colunas || cfg.colunas, n = ev.linhas || cfg.linhas;
+      const cel = 2 * extU / nc, larg = ev.larg || cfg.larg;
+      const passo = (ev.passo || cfg.passo) * C.B;
+      const dir = de === 'cima' || de === 'esquerda' ? 1 : -1;
+      const v0 = -dir * (extV + larg / 2 + 1);                         // linha 0 começa logo fora da caixa
+      const rnd = sorteio(ev.semente !== undefined ? ev.semente : 1);
+      const salto = Math.max(1, Math.floor(CONFIG.alma.velocidade * passo * cfg.folgaSalto / cel));
+      const buraco = [Math.floor(rnd() * nc)];
+      for (let j = 1; j < n; j++) buraco.push(clamp(buraco[j - 1] + Math.floor(rnd() * (2 * salto + 1)) - salto, 0, nc - 1));
+      const paredes = [];                                               // faixa j (entre a linha j e a j+1): bordas com parede
+      for (let j = 0; j < n - 1; j++) {
+        const a = Math.min(buraco[j], buraco[j + 1]), b = Math.max(buraco[j], buraco[j + 1]);
+        const l = [];
+        for (let e = 1; e < nc; e++) if ((e <= a || e > b) && rnd() < cfg.densidade) l.push(e);
+        paredes.push(l);
+      }
+      const precisa = (n - 1) * cel + 2 * extV + larg + 1;               // quanto anda até a última linha sair
+      const tF = t0 + Math.ceil(precisa / cel) * passo;
+      C.add({ k: LABIRINTO, tA: t0 - C.aviso(ev), t0, tF, horiz, dir, v0, extU, extV, cel, larg, nc, n, buraco, paredes,
+        passo, deslize: cfg.deslize, velPico: 2 * cel / (cfg.deslize * passo), hrFolga: CONFIG.ataques.folgaHitbox,
+        som: 'parede', tSom: t0, tremida: CONFIG.juice.tremidaParede }, ev, idx);
+    },
+
+    // { batida, tipo:'portal', x, y, x2, y2, dur, aviso } — par de portais (vai e volta)
+    portal(ev, C, idx) {
+      const t0 = C.t(ev.batida);
+      C.add({ k: TELEPORTE, tA: t0 - C.aviso(ev), t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 8) * C.B,
+        x: (ev.x !== undefined ? ev.x : -0.6) * C.hw, y: (ev.y || 0) * C.hh, x2: (ev.x2 !== undefined ? ev.x2 : 0.6) * C.hw, y2: (ev.y2 || 0) * C.hh }, ev, idx);
+    },
+
+    // { batida, tipo:'plataforma', x, y, larg, dur, aviso } — chão extra no modo gravidade (y = em cima dela)
+    plataforma(ev, C, idx) {
+      const t0 = C.t(ev.batida);
+      C.add({ k: PLATAFORMA, tA: t0 - C.aviso(ev), t0, tF: t0 + (ev.dur !== undefined ? ev.dur : 8) * C.B,
+        x: (ev.x || 0) * C.hw, y: (ev.y || 0) * C.hh, larg: ev.larg || 60 }, ev, idx);
     },
 
     // { batida, tipo:'moeda', x, y, dur, id: 0|1|2 }
@@ -613,8 +767,12 @@ const Patterns = (() => {
         }
         case PAREDE: o.e = bordaParede(s, t); break;
         case MURO: o.m = s.m0 + s.dir * s.vel * Math.max(0, t - s.t0); break;
+        case LABIRINTO: o.off = offLabirinto(s, t); break;
+        case SERRA: o.x = posSerra(s.x, s.vx, s.Lx, t - s.t0); o.y = posSerra(s.y, s.vy, s.Ly, t - s.t0); break;
+        case BLOCO: o.y = topoBloco(s, t); break;
         default: break;
       }
+      if (s.k === LASER && s.giro) o.ang = s.ang + s.giro * (clamp(t, s.t0, s.t1) - s.t0) * 180 / Math.PI;
     }
 
     // Testa colisão da alma (px, py) no tempo t. Raspões e moedas vão pras listas.
@@ -624,6 +782,7 @@ const Patterns = (() => {
       for (let i = 0; i < this.n; i++) {
         const o = this.vivos[i];
         const s = o.s;
+        if (o.morto || s.k === PLATAFORMA || s.k === ZONA || s.k === TELEPORTE) continue;   // não matam por encostar
         if (s.k === MOEDA) {
           if (!o.pego && t >= s.t0) {
             const dx = px - s.x, dy = py - s.y;
@@ -674,7 +833,21 @@ const Patterns = (() => {
         case LASER: {
           if (t < s.t0 || t >= s.t1) return Infinity;
           const p = s.p0 + (s.p1 - s.p0) * (t - s.t0) / (s.t1 - s.t0);
+          if (s.giro) {
+            const a = s.ang * Math.PI / 180 + s.giro * (t - s.t0);
+            return Math.abs(px * -Math.sin(a) + py * Math.cos(a) - p) - s.hr;
+          }
           return Math.abs(px * s.nx + py * s.ny - p) - s.hr;
+        }
+        case SERRA: {
+          if (t < s.t0 || t >= s.tF) return Infinity;
+          return Math.hypot(px - posSerra(s.x, s.vx, s.Lx, t - s.t0), py - posSerra(s.y, s.vy, s.Ly, t - s.t0)) - s.hr;
+        }
+        case BLOCO: {
+          // só mata caindo (depois de pousar, é chão: a simulação empurra a alma pra fora)
+          if (t < s.tQ || t >= s.t0) return Infinity;
+          const topo = topoBloco(s, t);
+          return distRet(Math.abs(px - s.x) - s.larg / 2, Math.abs(py - (topo + s.alt / 2)) - s.alt / 2) + CONFIG.ataques.folgaHitbox;
         }
         case PAREDE: {
           if (t < s.t0 || t >= s.tF) return Infinity;
@@ -682,6 +855,10 @@ const Patterns = (() => {
           const coord = s.eixo === 'h' ? px : py;
           // lado -1: parede ocupa (-inf, e]; lado +1: [e, inf). A hitbox é a folga MENOR que o desenho (B25)
           return (s.lado < 0 ? coord - e : e - coord) + CONFIG.ataques.folgaHitbox;
+        }
+        case LABIRINTO: {
+          if (t < s.t0 || t >= s.tF) return Infinity;
+          return distLabirinto(s, offLabirinto(s, t), s.horiz ? py : px, s.horiz ? px : py) + s.hrFolga;
         }
         case MURO: {
           if (t < s.t0) return Infinity;
@@ -700,6 +877,52 @@ const Patterns = (() => {
   }
 
   // Distância com sinal a um retângulo, dadas as distâncias por eixo (negativo = dentro).
+  // Posição de quem anda reto e quica entre -L e L (onda triangular: sem acumular erro).
+  function posSerra(p0, v, L, tt) {
+    if (L <= 0) return 0;
+    const u = p0 + v * tt + L, per = 4 * L;
+    const m = ((u % per) + per) % per;
+    return m < 2 * L ? m - L : 3 * L - m;
+  }
+  // Labirinto: quanto já andou (px). Em cada passo desliza uma casa logo no começo (freando) e para.
+  function offLabirinto(s, t) {
+    if (t <= s.t0) return 0;
+    const q = (t - s.t0) / s.passo, k = Math.floor(q), f = (q - k) / s.deslize;
+    return (k + (f >= 1 ? 1 : 1 - (1 - f) * (1 - f))) * s.cel;
+  }
+  // Posição (no eixo do movimento) da linha de parede j, com o labirinto andado "off".
+  const linhaLabirinto = (s, off, j) => s.v0 + s.dir * (off - j * s.cel);
+  // Distância (com sinal, sem a folga) do ponto (u, v) às paredes do labirinto. u = atravessado, v = movimento.
+  function distLabirinto(s, off, u, v) {
+    const r = (off - s.dir * (v - s.v0)) / s.cel, L = s.larg / 2;
+    let d = Infinity;
+    const j = Math.round(r);
+    if (j >= 0 && j < s.n) {                                            // linha mais perto: parede com um buraco
+      const dA = Math.abs(v - linhaLabirinto(s, off, j)) - L;
+      const b = s.buraco[j], g0 = -s.extU + b * s.cel + L, g1 = g0 + s.cel - 2 * L;
+      // buraco na coluna da borda: vai até a borda (sem "toco" de parede escondido embaixo dela)
+      d = Math.min(b > 0 ? distRet(dA, u - g0) : Infinity, b < s.nc - 1 ? distRet(dA, g1 - u) : Infinity);
+    }
+    const e = Math.round((u + s.extU) / s.cel);                          // borda de coluna mais perto
+    if (e > 0 && e < s.nc) {
+      const ue = -s.extU + e * s.cel;
+      for (let jb = Math.floor(r) - 1; jb <= Math.floor(r) + 1; jb++) {    // faixas vizinhas (as pontas se encostam)
+        if (jb < 0 || jb > s.n - 2 || !s.paredes[jb].includes(e)) continue;
+        const vm = linhaLabirinto(s, off, jb + 0.5);
+        d = Math.min(d, distRet(Math.abs(u - ue) - L, Math.abs(v - vm) - s.cel / 2 - L));
+      }
+    }
+    return d;
+  }
+  // Sorteador com semente (xorshift): o mesmo número dá sempre o mesmo labirinto.
+  function sorteio(semente) {
+    let x = (Math.imul((semente | 0) + 1, 2654435761) >>> 0) || 1;
+    return () => { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
+  }
+
+  // Topo do bloco no tempo t (caindo até pousar em yFim).
+  function topoBloco(s, t) { return t >= s.t0 ? s.yFim : t <= s.tQ ? s.y0 : s.y0 + (t - s.tQ) * s.vel; }
+
   function distRet(dx, dy) {
     if (dx <= 0 && dy <= 0) return Math.max(dx, dy);
     return Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
@@ -714,6 +937,7 @@ const Patterns = (() => {
     return s.recolhida;
   }
 
-  return { compilar, validar, Ataques, GERADORES, ESQUEMA, COMUNS, DIFICULDADES, MODIFICADORES, TIPOS: { BALA, LASER, PAREDE, MURO, ORBE, EMISSOR, MOEDA },
+  return { compilar, validar, Ataques, GERADORES, ESQUEMA, COMUNS, DIFICULDADES, MODIFICADORES, MODOS, prenderNaForma, TIPOS: { BALA, LASER, PAREDE, MURO, ORBE, EMISSOR, MOEDA, PLATAFORMA, SERRA, BLOCO, ZONA, TELEPORTE, LABIRINTO }, posSerra, topoBloco,
+    offLabirinto, linhaLabirinto, distLabirinto,
     bordaParede, estadoCaixa, espelhar };
 })();
