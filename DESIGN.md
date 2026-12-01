@@ -1,98 +1,7 @@
 # Dodge — Documento de Design
 
-> **Direção atual: DODGE neon** (pedido em 01/12/2026, salvo abaixo na íntegra). O jogo é o `index.html` da raiz.
-> Tudo depois de "Histórico" é da versão clássica (pixel art, multi-arquivo), que continua em `classico/`.
-
-# DODGE NEON (pedido em 01/12/2026)
-
-Continue o Dodge. Todas as decisões já estão abaixo: não me pergunte nada, só execute. Se surgir algo que não está aqui, decida você e me conte no final.
-
-## Objetivo desta sessão
-Deixar o Dodge com um núcleo sólido, 3 fases completas e um polimento geral pesado, com cara de jogo indie de verdade. Se já existir código, reaproveite o que estiver bom e refaça o resto. Se não existir, comece do zero.
-
-## Fora do escopo (não fazer agora)
-Contas/Dodge ID, Firebase, editor de fases, loja, skins e SDK do CrazyGames. Só deixe o código preparado pra isso.
-
-## Técnico
-- Um único index.html, JS puro + Canvas 2D, sem assets externos.
-- Código organizado em seções: config, áudio, input, fases, engine, render e UI.
-- Resolução lógica 1280x720 com letterbox, nítida em qualquer tela (devicePixelRatio).
-- O relógio do jogo é o AudioContext.currentTime: tudo sincroniza com a música, nunca com o frame.
-- Fases como dados JSON: { name, difficulty, bpm, song, checkpoints, events: [{ beat, type, params }] }. O editor vai usar esse formato depois.
-- Pool de objetos pra projéteis e partículas, 60 fps estável.
-- Salve o arquivo ao fim de cada etapa, pra nada se perder se o chat acabar.
-
-## Visual (neon minimalista)
-- Fundo #07070f com uma grade sutil que pulsa no beat.
-- Jogador: quadrado ciano #3cf0ff com brilho e rastro.
-- Perigo: rosa #ff2e88. Antes de todo ataque aparece um aviso piscando (mesma cor, transparente).
-- Arena: caixa com borda brilhante que pulsa com a música.
-- Recorde e destaques em amarelo #ffe14d.
-- Cores das dificuldades: Easy verde, Normal azul, Hard amarelo, Harder laranja, Insane rosa, Demon vermelho.
-- Fonte do sistema, bold, caixa alta, espaçada. UI em inglês (público global).
-
-## Controles
-- Setas/WASD: movimento em 8 direções, aceleração quase instantânea, diagonal normalizada.
-- Espaço/Shift: dash curto, com ~0,15s de invencibilidade e ~0,5s de recarga.
-- Hitbox com ~60% do tamanho visual (justa pro jogador).
-- Celular: joystick virtual à esquerda, botão de dash à direita e aviso pra virar o celular na horizontal.
-- R: reiniciar. Esc/P: pausar. Pausa automática ao trocar de aba.
-
-## Regras (estilo Geometry Dash)
-- Encostou, morreu. Restart instantâneo (menos de 0,3s), a partir do 0%.
-- Barra de progresso em % no topo, contador de tentativas e marca do recorde na barra.
-- Modo Normal + Modo Prática (checkpoint automático em cada seção da música, com barra verde separada).
-- O jogador não escolhe dificuldade: cada fase tem seu próprio rótulo.
-
-## Ataques (tipos de evento)
-Laser horizontal/vertical, chuva de blocos, parede com abertura, explosão em anel, orbe teleguiado, braço giratório, pulso que se expande do centro e arena que encolhe.
-Todo ataque tem aviso: pelo menos 1 beat no Easy e 0,5 beat no Hard. Nenhum padrão pode ser impossível de desviar.
-
-## Fases (uma música chiptune procedural via Web Audio por fase, com intro, build, drop e final)
-1. First Pulse: Easy, 110 BPM, ~45s. Ensina laser, chuva e dash.
-2. Neon Rain: Normal, 128 BPM, ~60s. Adiciona anéis e paredes com abertura.
-3. Overclock: Hard, 150 BPM, ~75s. Adiciona braço giratório, orbe teleguiado e arena encolhendo, com um drop final intenso.
-
-## Polimento geral (faça tudo)
-- Morte: congela ~80ms, explosão de partículas, tremida de tela, flash e música abafada.
-- Dash com rastro e som; partículas leves no movimento.
-- Tudo pulsa no beat: fundo, borda e UI.
-- Telas: título DODGE animado; seleção de fases em cards (nome, dificuldade, melhor % e melhor % na prática); pausa; fase completa (tentativas e tempo); configurações.
-- Transições suaves entre telas; botões com hover e som de clique.
-- Configurações: volume da música e dos efeitos, tremida liga/desliga e modo de flash reduzido.
-- localStorage (com try/catch) pra recordes, tentativas, fases completas e configurações.
-- Tela "clique pra começar" (o navegador exige isso pra liberar o áudio).
-- Efeitos sonoros procedurais: morte, dash, clique, fase completa e novo recorde.
-
-## Teste antes de entregar
-Verifique cada fase do início ao fim, com simulação ou teste automático: colisões, sincronia com a música depois de pausar e reiniciar, prática com checkpoints, celular e redimensionamento da tela, e se todo padrão dá pra desviar. Corrija o que encontrar.
-
-## Entrega
-1. O index.html completo (publicado pra eu testar no celular, se der).
-2. Um changelog curto.
-3. O que ficou faltando ou pode melhorar.
-4. Os comandos git (add, commit, push) com a mensagem do commit.
-5. O próximo passo sugerido (o editor de fases).
-
-## Decisões (neon)
-- 2026-12-01 — **Repositório.** O jogo novo é o `index.html` da raiz (um arquivo só, seções 1 CONFIG · 2 ÚTEIS/TEXTOS/SAVE · 3 ÁUDIO · 4 INPUT · 5 FASES · 6 ENGINE · 7 RENDER · 8 UI · 9 LOOP/BOOT). A versão clássica foi inteira pra `classico/` (jogável em `/classico/`, mesmos saves, todos os testes); ela é a referência pra portar editor, solver, loja etc. depois.
-- 2026-12-01 — **Formato das fases.** `{ id, name, difficulty, bpm, song, length, checkpoints, events: [{ beat, type, params }] }` — além do pedido, `id` (chave do save) e `length` (batidas; = a música). Posições de −1 a 1 na caixa cheia, tempos em batidas, velocidades em px/s. Tipos: `laser`, `rain`, `wall`, `ring`, `homing`, `arm`, `pulse`, `shrink` e mais dois que não matam: `text` (dica na caixa, com versão pra toque) e `fx` (flash/tremida/zoom no drop). `Engine.SCHEMA` diz faixa e padrão de cada parâmetro; `Engine.validate` corrige e avisa (nunca lança erro) e sobe o aviso pro mínimo da dificuldade (Easy 1, Normal 0,75, Hard/Harder/Insane/Demon 0,5 batida).
-- 2026-12-01 — **Engine analítico.** Cada ataque vira "specs" com a posição como função do tempo da música (laser, bloco, parede, bala, braço, pulso); pular pra qualquer tempo (prática) é instantâneo e idêntico a jogar até lá. Só o orbe teleguiado é simulado (passo fixo de 1/240 s, independe do fps) — por isso nenhum orbe pode atravessar um checkpoint (teste). Colisão em sub-passos de ~3 px, testando só o que está perto; a parte letal é 2 px menor que o desenho; hitbox = círculo de 60% do quadrado (6,6 px de raio).
-- 2026-12-01 — **Dash.** 1250 px/s por 0,12 s (~150 px), invencível por 0,15 s, recarga de 0,5 s; direção = a das setas (ou a última). As fases são provadas **sem** dash: o dash é ferramenta a mais (atravessar cortina de blocos, laser fino, anel), nunca obrigatório.
-- 2026-12-01 — **Prática.** Checkpoint automático no início de cada seção da música (= `checkpoints` da fase); renasce no **centro**, no início da seção, com a música dali. Por isso o centro tem que estar livre na virada de cada seção — o solver prova cada seção a partir do checkpoint. Recorde da prática separado; ligar a prática pela pausa continua de onde está; desligar recomeça do 0%.
-- 2026-12-01 — **Solver.** Grade de 1/60 s (célula = o que o jogador anda num passo; só em eixo, conservador), célula só vale se está livre no passo inteiro e quem sai dela também está a salvo no fim do passo; ida (alcançável) e volta (região vencedora); o caminho é jogado no engine de verdade. Com orbe teleguiado, busca em feixe no engine guiada pela região vencedora. Prova: começo → fim, e cada checkpoint → o próximo.
-- 2026-12-01 — **Morte e restart.** Congela 80 ms, explode (partículas, onda), tremida, flash, música abafada (passa-baixa a 420 Hz); reinicia sozinho em 0,75 s, ou na hora com R (Espaço/Enter/toque depois do congelamento). Morrer depois do fim da fase conta vitória.
-- 2026-12-01 — **Áudio.** Sequenciador com vozes persistentes (melodia em pulso 25% com 2ª camada desafinada, arpejo 12,5%, baixo triangular, acordes, bumbo/caixa/chimbal/prato de ruído, "riser" nos builds); notas viram automação de parâmetros, então parar/reiniciar é instantâneo. Posição = âncora + (currentTime suavizado − latência de saída). Música do menu em loop (96 BPM). Se o sistema suspender o áudio, o jogo pausa e avisa.
-- 2026-12-01 — **Tela e desempenho.** Canvas no tamanho da janela × DPR (teto de 4,2 milhões de pixels), jogo em 1280×720 centrado (letterbox em pixel inteiro). Brilhos são sprites pré-renderizados (nada de shadowBlur por objeto); fundo + vinheta pré-renderizados (cópia 1:1). Código do jogo: ~0,5 ms por frame (2–5 ms com CPU 4× mais lenta).
-- 2026-12-01 — **Celular.** Joystick flutuante: qualquer toque nos 46% da esquerda vira a base (ela segue o dedo); toque no resto da tela = dash (o botão de pausa tem área de toque maior). Retrato mostra "ROTATE YOUR DEVICE" na tela inteira e pausa. Ao jogar pelo toque, pede tela cheia (e trava em paisagem onde dá).
-- 2026-12-01 — **Save.** `dodge.neon.v1` (versionado, `Store.sane` conserta qualquer coisa estranha), gravação na hora da morte/vitória/configuração, mescla entre abas (o melhor de cada uma), cópia `.corrupt` se estragar. Na primeira vez, importa volume e "reduzir efeitos" do save da versão clássica (que fica intacto).
-- 2026-12-01 — **Preparado pra depois.** `Platform` (gameplayStart/Stop, happytime, loadingStop) pros ganchos do SDK do CrazyGames; textos todos em `TXT`; `DODGE.debug` (estado, jogar fase, pular pra um tempo, bot do solver, invencível) pros testes e pro futuro editor.
-
----
-
-# Histórico: versão clássica (em `classico/`)
-
-> Prompt original do projeto, salvo na íntegra. Decisões que mudaram ficam registradas na seção "Decisões" no fim.
+> Prompt original do projeto, salvo na íntegra. Decisões que mudarem ficam registradas na seção "Decisões" no fim.
+> **Direção atual: o clássico (pixel art).** Em 01/12/2026 foi feito um experimento "DODGE neon" (arquivado em `neon/`, documentado no apêndice no fim); o usuário jogou e preferiu o clássico.
 
 Quero criar com você, do zero, o Dodge: um jogo arcade 2D de navegador, simples de entender e insanamente viciante. Não existe código antigo: começamos de uma pasta vazia. Leia tudo antes de começar.
 
@@ -357,3 +266,93 @@ _(registro de decisões tomadas durante o desenvolvimento; a mais recente embaix
 - 2026-11-17 — **F3** abre o painel de debug a qualquer hora (fechar desliga invencível/bot/solver/câmera lenta). Usar debug continua não contando recorde, vitória, moedas nem mapa de mortes.
 - 2026-11-17 — **Modos da alma (Sessão 7).** Evento `modo` (portal; aviso de 2 batidas com o ícone do modo novo) vira trilha de estado. Física pura no `sim.js`, números no `CONFIG.modos`. *Gravidade*: g 900 px/s², pulo 310 px/s (~53 px), coiote 0,08 s, buffer 0,12 s, `lado: 'cima'` inverte; teclado ↑/W/Espaço (segurar = pula de novo), toque = cada toque novo pula, arrastar anda só pros lados; plataformas (evento `plataforma`) só seguram de cima (atravessa por baixo). *Trilhos*: 3–5 linhas em 80% da altura, troca deslizando a 520 px/s; ↑/↓ (segurar repete a cada 0,22 s) ou arrastar 14 px na vertical. *Escudo*: a alma vai pro centro; o escudo (raio 13 px, abertura 100°) some com projéteis do lado dele; lasers/paredes no centro continuam matando. *Gelo*: aceleração 760 px/s², atrito 1,1/s, velocidade máx. 235, quique 0,55. *Mini*: hitbox e desenho × 0,6, velocidade × 1,35. **Prova**: fases com gravidade/gelo/trilhos/escudo usam a busca em feixe com a física de verdade (decisão a cada 4 quadros, até 200 candidatos, um por "balde" de 8 px e 60 px/s, os mais longe do perigo); a sequência achada é rejogada na `Sim.Corrida`. É uma prova construtiva (achou = possível); se não achar, a fase é recusada mesmo podendo ser possível (aí aumenta a busca ou dá mais folga).
 - 2026-11-17 — **Perigos, câmera e chefes (Sessão 8, fim da Etapa 2).** Tudo como evento, analítico no tempo da música (pular pra qualquer ponto continua instantâneo) e com números no `CONFIG.perigos`/`camera`/`chefe`. *Laser que gira*: `giro` em graus por batida, em volta do centro da caixa. *Serra*: anda reto e quica (posição por onda triangular, sem acumular erro). *Bloco*: cai na batida do evento e vira chão sólido até `dur` (caindo mata; pousado empurra e, na gravidade, segura). *Zonas*: PARE mata se a velocidade média (suavizada em 0,12 s) passa de 25 px/s; MOVA mata se fica abaixo de 35 px/s. *Teleporte*: entrar num anel leva pro outro, com recarga de 0,35 s e só vale de novo depois de sair do anel de chegada (B28). *Labirinto vivo* (`labirinto`: de, colunas 3–8, linhas, passo em batidas, semente, larg): casas quadradas; em cada passo desliza uma casa nos primeiros 30% (freando) e para; um buraco por linha, que pula no máximo o que a alma anda em 55% do passo; paredes do meio só fora do trecho entre um buraco e o próximo (sempre há caminho); buraco na coluna da borda vai até a borda. *Caixa*: `x`/`y` (−1 a 1 → 80/24 px) só mexem no desenho (a física é relativa à caixa); `forma` círculo (raio do lado menor) ou triângulo de ponta pra cima, com a alma presa dentro; o evento `caixa` sem nada volta tamanho, lugar e forma ao normal. *Câmera*: cada evento diz o estado novo — `zoom` (0,5–2, em volta do centro da caixa), `inverter` (cores, em degrau) — e uma `tremida` no início; com "reduzir efeitos", zoom × 0,3 e sem inverter. *Chefe* (`lado` cima/esquerda/direita, `dur`): só visual, a vida esvazia do começo ao fim do evento; 3 fases por terço da vida; explode no fim. *Mapa musical*: o editor espalha cópias do evento nas notas reais (bumbo, caixa, melodia ou grade do ímã) nos próximos 8 tempos, até 32 cópias; na melodia, a posição vai de −0,8 (nota mais grave) a 0,8 (mais aguda). No jogo, a borda pulsa no bumbo (4 px) e na caixa (3 px) da música; sem bateria, meio pulso na batida. *Áudio*: pan arpejo −0,28, eco +0,35, chimbal +0,25, prato −0,2; 2ª camada da melodia a 32% com +9 cents; clique de 8 ms no bumbo; arpejo e baixo caem a 74% no bumbo e voltam em ~50 ms; master com passa-alta em 35 Hz e −2,5 dB acima de 7 kHz. Atalho novo do editor: **E** espalha nas notas.
+- 2026-12-01 — **Volta ao clássico.** O usuário pediu um remake neon num `index.html` único (apêndice), jogou e preferiu o original: "deixa o pixel art de antes, vamos voltar ao original". O clássico voltou pra raiz do repositório e do site; o neon ficou arquivado em `neon/` (jogável, testes próprios). Pedido junto: polimento melhor, rever o level design, editor de fases, **muitas mais fases** inspiradas em Geometry Dash e Just Shapes & Beats, e o jogo publicável no **CrazyGames**. Segue o plano de mundos (um mundo por sessão, parando pra aprovar).
+
+---
+
+# Apêndice: experimento DODGE neon (arquivado em `neon/`)
+
+## Pedido (01/12/2026)
+
+Continue o Dodge. Todas as decisões já estão abaixo: não me pergunte nada, só execute. Se surgir algo que não está aqui, decida você e me conte no final.
+
+### Objetivo desta sessão
+Deixar o Dodge com um núcleo sólido, 3 fases completas e um polimento geral pesado, com cara de jogo indie de verdade. Se já existir código, reaproveite o que estiver bom e refaça o resto. Se não existir, comece do zero.
+
+### Fora do escopo (não fazer agora)
+Contas/Dodge ID, Firebase, editor de fases, loja, skins e SDK do CrazyGames. Só deixe o código preparado pra isso.
+
+### Técnico
+- Um único index.html, JS puro + Canvas 2D, sem assets externos.
+- Código organizado em seções: config, áudio, input, fases, engine, render e UI.
+- Resolução lógica 1280x720 com letterbox, nítida em qualquer tela (devicePixelRatio).
+- O relógio do jogo é o AudioContext.currentTime: tudo sincroniza com a música, nunca com o frame.
+- Fases como dados JSON: { name, difficulty, bpm, song, checkpoints, events: [{ beat, type, params }] }. O editor vai usar esse formato depois.
+- Pool de objetos pra projéteis e partículas, 60 fps estável.
+- Salve o arquivo ao fim de cada etapa, pra nada se perder se o chat acabar.
+
+### Visual (neon minimalista)
+- Fundo #07070f com uma grade sutil que pulsa no beat.
+- Jogador: quadrado ciano #3cf0ff com brilho e rastro.
+- Perigo: rosa #ff2e88. Antes de todo ataque aparece um aviso piscando (mesma cor, transparente).
+- Arena: caixa com borda brilhante que pulsa com a música.
+- Recorde e destaques em amarelo #ffe14d.
+- Cores das dificuldades: Easy verde, Normal azul, Hard amarelo, Harder laranja, Insane rosa, Demon vermelho.
+- Fonte do sistema, bold, caixa alta, espaçada. UI em inglês (público global).
+
+### Controles
+- Setas/WASD: movimento em 8 direções, aceleração quase instantânea, diagonal normalizada.
+- Espaço/Shift: dash curto, com ~0,15s de invencibilidade e ~0,5s de recarga.
+- Hitbox com ~60% do tamanho visual (justa pro jogador).
+- Celular: joystick virtual à esquerda, botão de dash à direita e aviso pra virar o celular na horizontal.
+- R: reiniciar. Esc/P: pausar. Pausa automática ao trocar de aba.
+
+### Regras (estilo Geometry Dash)
+- Encostou, morreu. Restart instantâneo (menos de 0,3s), a partir do 0%.
+- Barra de progresso em % no topo, contador de tentativas e marca do recorde na barra.
+- Modo Normal + Modo Prática (checkpoint automático em cada seção da música, com barra verde separada).
+- O jogador não escolhe dificuldade: cada fase tem seu próprio rótulo.
+
+### Ataques (tipos de evento)
+Laser horizontal/vertical, chuva de blocos, parede com abertura, explosão em anel, orbe teleguiado, braço giratório, pulso que se expande do centro e arena que encolhe.
+Todo ataque tem aviso: pelo menos 1 beat no Easy e 0,5 beat no Hard. Nenhum padrão pode ser impossível de desviar.
+
+### Fases (uma música chiptune procedural via Web Audio por fase, com intro, build, drop e final)
+1. First Pulse: Easy, 110 BPM, ~45s. Ensina laser, chuva e dash.
+2. Neon Rain: Normal, 128 BPM, ~60s. Adiciona anéis e paredes com abertura.
+3. Overclock: Hard, 150 BPM, ~75s. Adiciona braço giratório, orbe teleguiado e arena encolhendo, com um drop final intenso.
+
+### Polimento geral (faça tudo)
+- Morte: congela ~80ms, explosão de partículas, tremida de tela, flash e música abafada.
+- Dash com rastro e som; partículas leves no movimento.
+- Tudo pulsa no beat: fundo, borda e UI.
+- Telas: título DODGE animado; seleção de fases em cards (nome, dificuldade, melhor % e melhor % na prática); pausa; fase completa (tentativas e tempo); configurações.
+- Transições suaves entre telas; botões com hover e som de clique.
+- Configurações: volume da música e dos efeitos, tremida liga/desliga e modo de flash reduzido.
+- localStorage (com try/catch) pra recordes, tentativas, fases completas e configurações.
+- Tela "clique pra começar" (o navegador exige isso pra liberar o áudio).
+- Efeitos sonoros procedurais: morte, dash, clique, fase completa e novo recorde.
+
+### Teste antes de entregar
+Verifique cada fase do início ao fim, com simulação ou teste automático: colisões, sincronia com a música depois de pausar e reiniciar, prática com checkpoints, celular e redimensionamento da tela, e se todo padrão dá pra desviar. Corrija o que encontrar.
+
+### Entrega
+1. O index.html completo (publicado pra eu testar no celular, se der).
+2. Um changelog curto.
+3. O que ficou faltando ou pode melhorar.
+4. Os comandos git (add, commit, push) com a mensagem do commit.
+5. O próximo passo sugerido (o editor de fases).
+
+## Decisões (neon)
+- 2026-12-01 — **Repositório.** O jogo novo é o `index.html` da raiz (um arquivo só, seções 1 CONFIG · 2 ÚTEIS/TEXTOS/SAVE · 3 ÁUDIO · 4 INPUT · 5 FASES · 6 ENGINE · 7 RENDER · 8 UI · 9 LOOP/BOOT). A versão clássica foi inteira pra `classico/` (jogável em `/classico/`, mesmos saves, todos os testes); ela é a referência pra portar editor, solver, loja etc. depois.
+- 2026-12-01 — **Formato das fases.** `{ id, name, difficulty, bpm, song, length, checkpoints, events: [{ beat, type, params }] }` — além do pedido, `id` (chave do save) e `length` (batidas; = a música). Posições de −1 a 1 na caixa cheia, tempos em batidas, velocidades em px/s. Tipos: `laser`, `rain`, `wall`, `ring`, `homing`, `arm`, `pulse`, `shrink` e mais dois que não matam: `text` (dica na caixa, com versão pra toque) e `fx` (flash/tremida/zoom no drop). `Engine.SCHEMA` diz faixa e padrão de cada parâmetro; `Engine.validate` corrige e avisa (nunca lança erro) e sobe o aviso pro mínimo da dificuldade (Easy 1, Normal 0,75, Hard/Harder/Insane/Demon 0,5 batida).
+- 2026-12-01 — **Engine analítico.** Cada ataque vira "specs" com a posição como função do tempo da música (laser, bloco, parede, bala, braço, pulso); pular pra qualquer tempo (prática) é instantâneo e idêntico a jogar até lá. Só o orbe teleguiado é simulado (passo fixo de 1/240 s, independe do fps) — por isso nenhum orbe pode atravessar um checkpoint (teste). Colisão em sub-passos de ~3 px, testando só o que está perto; a parte letal é 2 px menor que o desenho; hitbox = círculo de 60% do quadrado (6,6 px de raio).
+- 2026-12-01 — **Dash.** 1250 px/s por 0,12 s (~150 px), invencível por 0,15 s, recarga de 0,5 s; direção = a das setas (ou a última). As fases são provadas **sem** dash: o dash é ferramenta a mais (atravessar cortina de blocos, laser fino, anel), nunca obrigatório.
+- 2026-12-01 — **Prática.** Checkpoint automático no início de cada seção da música (= `checkpoints` da fase); renasce no **centro**, no início da seção, com a música dali. Por isso o centro tem que estar livre na virada de cada seção — o solver prova cada seção a partir do checkpoint. Recorde da prática separado; ligar a prática pela pausa continua de onde está; desligar recomeça do 0%.
+- 2026-12-01 — **Solver.** Grade de 1/60 s (célula = o que o jogador anda num passo; só em eixo, conservador), célula só vale se está livre no passo inteiro e quem sai dela também está a salvo no fim do passo; ida (alcançável) e volta (região vencedora); o caminho é jogado no engine de verdade. Com orbe teleguiado, busca em feixe no engine guiada pela região vencedora. Prova: começo → fim, e cada checkpoint → o próximo.
+- 2026-12-01 — **Morte e restart.** Congela 80 ms, explode (partículas, onda), tremida, flash, música abafada (passa-baixa a 420 Hz); reinicia sozinho em 0,75 s, ou na hora com R (Espaço/Enter/toque depois do congelamento). Morrer depois do fim da fase conta vitória.
+- 2026-12-01 — **Áudio.** Sequenciador com vozes persistentes (melodia em pulso 25% com 2ª camada desafinada, arpejo 12,5%, baixo triangular, acordes, bumbo/caixa/chimbal/prato de ruído, "riser" nos builds); notas viram automação de parâmetros, então parar/reiniciar é instantâneo. Posição = âncora + (currentTime suavizado − latência de saída). Música do menu em loop (96 BPM). Se o sistema suspender o áudio, o jogo pausa e avisa.
+- 2026-12-01 — **Tela e desempenho.** Canvas no tamanho da janela × DPR (teto de 4,2 milhões de pixels), jogo em 1280×720 centrado (letterbox em pixel inteiro). Brilhos são sprites pré-renderizados (nada de shadowBlur por objeto); fundo + vinheta pré-renderizados (cópia 1:1). Código do jogo: ~0,5 ms por frame (2–5 ms com CPU 4× mais lenta).
+- 2026-12-01 — **Celular.** Joystick flutuante: qualquer toque nos 46% da esquerda vira a base (ela segue o dedo); toque no resto da tela = dash (o botão de pausa tem área de toque maior). Retrato mostra "ROTATE YOUR DEVICE" na tela inteira e pausa. Ao jogar pelo toque, pede tela cheia (e trava em paisagem onde dá).
+- 2026-12-01 — **Save.** `dodge.neon.v1` (versionado, `Store.sane` conserta qualquer coisa estranha), gravação na hora da morte/vitória/configuração, mescla entre abas (o melhor de cada uma), cópia `.corrupt` se estragar. Na primeira vez, importa volume e "reduzir efeitos" do save da versão clássica (que fica intacto).
+- 2026-12-01 — **Preparado pra depois.** `Platform` (gameplayStart/Stop, happytime, loadingStop) pros ganchos do SDK do CrazyGames; textos todos em `TXT`; `DODGE.debug` (estado, jogar fase, pular pra um tempo, bot do solver, invencível) pros testes e pro futuro editor.

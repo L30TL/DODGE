@@ -11,7 +11,7 @@ const PASTA = process.argv[2] || os.tmpdir();
   const erros = [];
   page.on('pageerror', e => erros.push(e.message));
   page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
-  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000/classico') + '/');
+  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/');
   await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForTimeout(300);
   const clicar = async (x, y, espera) => { await page.mouse.click(x * 2, y * 2); await page.waitForTimeout(espera || 150); };
   const foto = async (nome) => page.screenshot({ path: path.join(PASTA, `s3-${nome}.png`) });

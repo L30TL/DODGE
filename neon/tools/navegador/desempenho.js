@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     const page = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3 });
     const erros = [];
     page.on('pageerror', e => erros.push(e.message));
-    await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/');
+    await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000/neon') + '/');
     await page.waitForTimeout(300);
     await page.mouse.click(400, 300); await page.waitForTimeout(500);
     const cdp = await page.context().newCDPSession(page);

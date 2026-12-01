@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     window.__js = []; window.__ts = [];
     window.requestAnimationFrame = (cb) => orig((ts) => { const t0 = performance.now(); cb(ts); window.__js.push(performance.now() - t0); window.__ts.push(ts); });
   });
-  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000/classico') + '/?debug=1');
+  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/?debug=1');
   await page.evaluate(() => document.querySelector('.debug-painel').classList.add('fechado'));
   await page.mouse.click(480, 270); await page.waitForTimeout(300);
   const cdp = await ctx.newCDPSession(page);

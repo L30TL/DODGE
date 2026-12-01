@@ -1,30 +1,26 @@
 # DODGE
 
-**Dodge everything. On the beat.** A neon rhythm-dodge game: every attack lands on the music. One hit and you're out — restart is instant.
+Você é uma alma presa numa caixa. Os ataques caem **no ritmo da música**. Um toque e já era — mas o restart é instantâneo.
 
-▶ **Jogar:** https://l30tl.github.io/DODGE/ (PC e celular)
+▶ **Jogar:** https://l30tl.github.io/DODGE/ (funciona no PC e no celular)
 
 ## Como jogar
-- **PC:** setas ou WASD movem (8 direções). **Espaço/Shift** = dash (rápido e invencível por um instante). **R** reinicia, **Esc/P** pausa.
-- **Celular (deitado):** polegar esquerdo em qualquer lugar = joystick; polegar direito = dash.
-- Todo ataque pisca antes de acontecer. A barra no topo mostra o % e a marca amarela do seu recorde.
-- **Prática:** checkpoint automático em cada parte da música (barra verde). Pra completar a fase de verdade, vença no modo normal.
+- **PC:** setas ou WASD. `Esc`/`P` pausa, `R` reinicia.
+- **Celular:** arraste o dedo em qualquer lugar da tela — a alma copia o movimento. Jogue com o celular deitado.
+- Todo ataque avisa antes de acontecer. Passar raspando conta como **RASPOU!**
+- Cada fase tem 3 moedas secretas em lugares perigosos (só valem se você vencer).
 
-## Fases
-| Fase | Dificuldade | BPM | Novidade |
-|---|---|---|---|
-| First Pulse | Easy | 110 | laser, chuva de blocos, dash |
-| Neon Rain | Normal | 128 | anéis, paredes com abertura, pulso |
-| Overclock | Hard | 150 | braço giratório, orbe teleguiado, arena encolhendo |
-
-Todas provadas vencíveis (sem dash) por um solver, do começo e de cada checkpoint.
+## Fases (Fase 1 do projeto)
+| Fase | Dificuldade | Novidade |
+|---|---|---|
+| Despertar | Fácil ★ | chuva |
+| Correnteza | Normal ★★ | laser |
+| Prensa | Difícil ★★★ | paredes |
 
 ## Rodar localmente
 ```bash
 python3 -m http.server 8000
 ```
-Abra http://localhost:8000. O jogo inteiro é o `index.html` (JavaScript puro + Canvas 2D + Web Audio, nenhum arquivo externo).
+Abra http://localhost:8000 — ou http://localhost:8000/?debug=1 para o modo debug.
 
-A versão clássica (pixel art, com editor de fases) continua em [`classico/`](classico/).
-
-Detalhes em [DESIGN.md](DESIGN.md), [CHANGELOG.md](CHANGELOG.md) e [CLAUDE.md](CLAUDE.md).
+Feito em HTML5 Canvas + JavaScript puro, com músicas chiptune geradas pela Web Audio API. Detalhes do projeto em [DESIGN.md](DESIGN.md) e [CLAUDE.md](CLAUDE.md).

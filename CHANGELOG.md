@@ -2,6 +2,10 @@
 
 O que mudou em cada versão. Bugs com número (B01…) estão detalhados em `BUGS.md`.
 
+## 01/12/2026 — De volta ao clássico
+- O experimento **DODGE neon** (1.0.0, abaixo) foi jogado e o usuário preferiu o original em pixel art. O clássico voltou pra raiz do site e do repositório; o neon ficou arquivado em `neon/` (jogável em `/DODGE/neon/`, com testes próprios).
+- Próximo: polimento geral, level design revisado, editor melhor, Mundo 1 com muito mais fases e o jogo pronto pro CrazyGames.
+
 ## 1.0.0 — DODGE neon (01/12/2026)
 
 Recomeço com cara de jogo indie, pronto pra público global: **um `index.html` só** (JS puro + Canvas 2D, nenhum arquivo externo), UI em inglês, visual neon minimalista. A versão anterior (pixel art, multi-arquivo) continua jogável e intacta em `classico/`.

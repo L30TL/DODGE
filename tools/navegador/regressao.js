@@ -2,7 +2,7 @@
 // Uso: suba o servidor (python3 -m http.server 8000) e rode: node tools/navegador/regressao.js
 // Precisa do Playwright (já vem instalado no ambiente do Claude).
 const { chromium } = require('playwright');
-const URL = (process.env.DODGE_URL || 'http://127.0.0.1:8000/classico') + '/?debug=1';
+const URL = (process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/?debug=1';
 const res = [];
 const ok = (nome, bug, detalhe) => { res.push({ nome, bug, detalhe }); console.log((bug ? 'BUG  ' : 'ok   ') + nome + ' — ' + detalhe); };
 

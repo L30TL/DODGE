@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
   page.on('dialog', d => d.dismiss());
   await page.addInitScript(() => { if (!sessionStorage.getItem('ok')) { sessionStorage.setItem('ok', '1'); localStorage.clear(); } });
-  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000/classico') + '/'); await page.waitForTimeout(300);
+  await page.goto((process.env.DODGE_URL || 'http://127.0.0.1:8000') + '/'); await page.waitForTimeout(300);
   const teclas = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Enter', 'Escape', 'KeyP', 'KeyR', 'KeyC', 'KeyV', 'KeyT', 'KeyM',
     'Delete', 'Home', 'End', 'Equal', 'Minus', 'KeyZ', 'F3', 'KeyH', 'KeyI', 'KeyS', 'Digit5'];
   const telas = [['fases', {}], ['criadas', {}], ['visual', {}], ['missoes', {}], ['config', { voltar: 'fases' }]];
