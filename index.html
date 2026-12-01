@@ -87,15 +87,15 @@ function rng(seed) {
 const TXT = {
   clickToStart: 'CLICK TO START', tapToStart: 'TAP TO START', tagline: 'DODGE EVERYTHING. ON THE BEAT.',
   play: 'PLAY', settings: 'SETTINGS', back: 'BACK', resume: 'RESUME', restart: 'RESTART', menu: 'MENU',
-  practice: 'PRACTICE', normal: 'NORMAL', practiceMode: 'PRACTICE MODE', paused: 'PAUSED',
+  practice: 'PRACTICE', practiceMode: 'PRACTICE MODE', paused: 'PAUSED',
   levelComplete: 'LEVEL COMPLETE!', practiceComplete: 'PRACTICE COMPLETE!', practiceNote: 'BEAT IT IN NORMAL MODE TO COMPLETE THE LEVEL',
   attempt: 'ATTEMPT', attempts: 'ATTEMPTS', time: 'TIME', best: 'BEST', newBest: 'NEW BEST!', next: 'NEXT LEVEL', replay: 'REPLAY',
-  firstClear: 'FIRST CLEAR!', completed: 'COMPLETED', selectLevel: 'SELECT LEVEL', locked: 'LOCKED',
+  firstClear: 'FIRST CLEAR!', completed: 'COMPLETED', selectLevel: 'SELECT LEVEL',
   music: 'MUSIC', sfx: 'SOUND FX', shake: 'SCREEN SHAKE', reducedFlash: 'REDUCED FLASH', fullscreen: 'FULLSCREEN',
   on: 'ON', off: 'OFF', rotate: 'ROTATE YOUR DEVICE', rotateSub: 'DODGE PLAYS IN LANDSCAPE',
   controlsPC: 'ARROWS / WASD  MOVE     SPACE / SHIFT  DASH     ESC  PAUSE     R  RESTART',
   controlsTouch: 'LEFT THUMB  MOVE     RIGHT THUMB  DASH',
-  checkpoint: 'CHECKPOINT', retry: 'PRESS R OR TAP TO RETRY', audioStopped: 'THE SOUND WAS INTERRUPTED. RESUME TO KEEP PLAYING', saveOff: 'PROGRESS CAN\'T BE SAVED IN THIS BROWSER',
+  checkpoint: 'CHECKPOINT', audioStopped: 'THE SOUND WAS INTERRUPTED. RESUME TO KEEP PLAYING', saveOff: 'PROGRESS CAN\'T BE SAVED IN THIS BROWSER',
   thanks: 'MORE LEVELS SOON', allDone: 'YOU BEAT EVERY LEVEL!',
 };
 
@@ -2364,7 +2364,8 @@ const UI = (() => {
         Draw.text(g, TXT.practice, c.x + 26, c.y + 234, 13, CFG.color.practice, { align: 'left', spacing: 3, alpha: 0.85 });
         Draw.text(g, rec.bestPractice + '%', c.x + c.w - 26, c.y + 234, 15, CFG.color.practice, { align: 'right', spacing: 2 });
         bar(g, c.x + 26, c.y + 248, c.w - 52, 8, rec.bestPractice / 100, CFG.color.practice, 0);
-        const st = rec.completed ? `${TXT.completed}  ·  ${rec.attempts} ${TXT.attempts}` : `${rec.attempts} ${TXT.attempts}`;
+        const nt = `${rec.attempts} ${rec.attempts === 1 ? TXT.attempt : TXT.attempts}`;
+        const st = rec.completed ? `${TXT.completed}  ·  ${nt}` : nt;
         Draw.text(g, st, c.x + c.w / 2, c.y + 280, 13, rec.completed ? c.d.color : CFG.color.dim, { spacing: 3 });
         g.restore();
         c.play.y = c.y + 306 - c.lift * 8; c.prac.y = c.y + 374 - c.lift * 8;
@@ -2692,7 +2693,7 @@ const UI = (() => {
           Draw.text(g, `${TXT.time}  ${fmtTime(st.sessionTime)}`, W / 2 + 170, 372, 22, CFG.color.text, { spacing: 4 });
           if (st.practice) Draw.text(g, TXT.practiceNote, W / 2, 430, 15, CFG.color.dim, { spacing: 3 });
           else if (st.firstClear) Draw.text(g, TXT.firstClear, W / 2, 430, 24, CFG.color.record, { spacing: 8, glow: 14 });
-          else Draw.text(g, `${r.attempts} ${TXT.attempts}  ·  ${TXT.completed}`, W / 2, 430, 15, CFG.color.dim, { spacing: 3 });
+          else Draw.text(g, `${r.attempts} ${r.attempts === 1 ? TXT.attempt : TXT.attempts}  ·  ${TXT.completed}`, W / 2, 430, 15, CFG.color.dim, { spacing: 3 });
           if (!st.practice && st.idx === LEVELS.length - 1) Draw.text(g, LEVELS.every(L => Store.level(L.id).completed) ? TXT.allDone : TXT.thanks, W / 2, 470, 15, CFG.color.dim, { spacing: 4 });
           g.globalAlpha = 1;
           if (a >= 1) for (const bb of self.buttons) bb.draw(g, self.focus === bb);
