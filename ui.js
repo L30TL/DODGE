@@ -838,7 +838,10 @@ class Controles {
 
   focar(item) { this.foco = this.itens.indexOf(item); }
 
-  dentro(it, x, y) { return x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h; }
+  dentro(it, x, y) {
+    const m = Input.usouToque ? CONFIG.toque.folgaBotao : 0;           // dedo é maior que o cursor
+    return x >= it.x - m && x < it.x + it.w + m && y >= it.y - m && y < it.y + it.h + m;
+  }
 
   achar(x, y) {
     for (let i = this.itens.length - 1; i >= 0; i--) {
@@ -1071,11 +1074,11 @@ UI.telas.titulo = (() => {
         }
         x += larg + gap;
       });
-      const pisca = Math.floor(tm * 2) % 2 === 0;
-      if (pisca) {
-        const txt = Input.temToque() ? t('toquePraComecar') : t('cliquePraComecar');
-        UI.texto(c, txt, 240, 196, { escala: 2, alinhar: 'centro', cor: PAL.branco, sombra: PAL.preto });
-      }
+      // "toque pra começar" pulsa (nunca some: na foto/miniatura ele sempre aparece)
+      c.globalAlpha = 0.55 + 0.45 * (0.5 + 0.5 * Math.cos(tm * Math.PI * 2 * 0.8));
+      const txt = Input.temToque() ? t('toquePraComecar') : t('cliquePraComecar');
+      UI.texto(c, txt, 240, 196, { escala: 2, alinhar: 'centro', cor: PAL.branco, sombra: PAL.preto });
+      c.globalAlpha = 1;
       UI.texto(c, t('versao', { n: CONFIG.versao.toUpperCase() }), 474, 260, { alinhar: 'direita', cor: PAL.cinza });
     },
   };

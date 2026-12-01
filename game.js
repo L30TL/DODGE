@@ -1161,7 +1161,23 @@ const Game = (() => {
   // ========================================================= NAVEGAÇÃO ======
   const telas = { jogo: TelaJogo };
 
+  // Transição: a tela nova aparece num "dissolve" de blocos (some em diagonal), sem atrasar nada.
+  const transicao = { t: 9 };
+  function desenharTransicao(c) {
+    const d = CONFIG.tela.transicao;
+    if (transicao.t >= d) return;
+    const L = 15, cols = Math.ceil(W / L), lins = Math.ceil(H / L), u = transicao.t / d;
+    c.fillStyle = PAL.preto;
+    for (let j = 0; j < lins; j++) for (let i = 0; i < cols; i++) {
+      const k = Math.min(1, Math.max(0, (u - (i + j) / (cols + lins) * 0.55) / 0.45));
+      if (k >= 1) continue;
+      const s = Math.ceil(L * (1 - k * k));
+      c.fillRect(i * L + ((L - s) >> 1), j * L + ((L - s) >> 1), s, s);
+    }
+  }
+
   function irPara(nome, args) {
+    if (nome !== nomeTela || (args && args.fase)) transicao.t = 0;
     if (tela && tela.sair) tela.sair(nome);
     const anterior = nomeTela;
     nomeTela = nome;
@@ -1208,7 +1224,7 @@ const Game = (() => {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
-    try { desenharAvisos(ctx); desenharNotas(ctx); } catch (e) { /* o aviso nunca derruba o jogo */ }
+    try { desenharAvisos(ctx); desenharNotas(ctx); transicao.t += dt; desenharTransicao(ctx); } catch (e) { /* o aviso nunca derruba o jogo */ }
     if (Debug.ativo) Debug.frame(dt, ms);
   }
 
@@ -1227,8 +1243,8 @@ const Game = (() => {
     const vw = window.innerWidth, vh = window.innerHeight;
     const dpr = window.devicePixelRatio || 1;
     let esc = Math.min(vw / W, vh / H);
-    const escDev = esc * dpr;
-    if (escDev >= CONFIG.tela.escalaInteiraMin) esc = Math.floor(escDev) / dpr;
+    const escDev = esc * dpr, inteira = Math.floor(escDev);
+    if (inteira >= 1 && inteira / escDev >= CONFIG.tela.aproveitamentoMin) esc = inteira / dpr;
     canvas.style.width = Math.round(W * esc) + 'px';
     canvas.style.height = Math.round(H * esc) + 'px';
   }

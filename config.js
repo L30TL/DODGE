@@ -15,7 +15,9 @@ const CONFIG = {
   tela: {
     largura: 480,           // px — resolução lógica (16:9). A arte é feita nessa grade.
     altura: 270,            // px
-    escalaInteiraMin: 3,    // se couber pelo menos 3× na tela, usa escala inteira (pixels perfeitos)
+    aproveitamentoMin: 0.9, // escala inteira (pixels perfeitos) só se ela usar pelo menos 90% do espaço;
+                            // senão preenche a tela (no celular o pixel do aparelho é minúsculo: nem dá pra ver)
+    transicao: 0.32,        // s — troca de tela: a nova aparece num "dissolve" de blocos de pixel
   },
 
   // --------------------------------------------------------------- caixa -----
@@ -50,6 +52,7 @@ const CONFIG = {
     sensibilidadeMouse: 1,  // MOUSE: sempre 1:1 — a bolinha anda exatamente o que o cursor anda
     velocidadeMax: 1400,    // px/s — limite da alma seguindo o dedo/mouse (a colisão em sub-passos
                             //        garante que nada atravessa nada mesmo nessa velocidade)
+    folgaBotao: 3,          // px — no toque, a área de cada botão cresce isso em volta (dedo é maior que cursor)
   },
 
   // --------------------------------------------------------- modos da alma ---
