@@ -156,6 +156,7 @@ const CONFIG = {
   audio: {
     antecedencia: 0.3,      // s — o sequenciador agenda notas com essa antecedência
     atrasoInicio: 0.06,     // s — margem entre apertar "jogar" e a primeira nota (precisa ser > 0)
+    volumeGeral: 0.9,       // ganho do volume geral (antes do compressor de saída)
     volumeMusicaPadrao: 0.7,
     volumeEfeitosPadrao: 0.8,
     latenciaAutoMax: 0.25,  // s — limite da latência detectada automaticamente
@@ -254,6 +255,14 @@ const CONFIG = {
   },
 
   // -------------------------------------------------------------- solver -----
+  // ---------------------------------------------- portal (CrazyGames) -----
+  // Só vale quando o jogo está hospedado no portal (veja plataforma.js); fora dele nada disso roda.
+  plataforma: {
+    sdk: 'https://sdk.crazygames.com/crazygames-sdk-v3.js',
+    anuncioIntervalo: 180,  // s — no mínimo esse tempo entre um anúncio e outro
+    jogoAntesDoAnuncio: 90, // s — e no mínimo esse tanto JOGADO desde o último (nunca no restart)
+  },
+
   solver: {
     passo: 1 / 60,          // s — passo de tempo do solver (em cada passo a alma anda 1 célula da grade)
     margem: 0.5,            // px — o solver considera a hitbox da alma esse tanto maior (conservador)
